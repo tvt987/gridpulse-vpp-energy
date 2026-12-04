@@ -1,12 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import {
+  DEFAULT_NODAL_LMP_REQUEST,
   DEFAULT_V2G_BLACKSTART_REQUEST,
   GRID_CONSTANTS,
   SCENARIO_PRESETS,
   V2G_BLACKSTART_PRESETS,
   analyzeN1Contingency,
+  analyzeNodalLmp,
   buildIec61850Snapshot,
   buildIso15118BlackStartPayload,
+  buildNodalLmpAuditPayload,
   buildOpenAdr3Payload,
   optimizeDispatch24h,
   simulateSwing,
@@ -400,6 +403,194 @@ describe('ISO 15118-20 EV V2G Aggregator & 4-Stage Grid-Forming Black-Start (v2.
     for (const k of enKeys) {
       expect(TRANSLATIONS.EN[k as keyof typeof TRANSLATIONS.EN].trim().length).toBeGreaterThan(0);
       expect(TRANSLATIONS.VI[k as keyof typeof TRANSLATIONS.VI].trim().length).toBeGreaterThan(0);
+    }
+  });
+});
+
+describe('5-Bus DC-OPF Nodal LMP Congestion & Renewable Curtailment Engine (v3.0)', () => {
+  it('enforces exact additive LMP decomposition (Energy + Congestion + Loss) across all 5 buses', () => {
+    const res = analyzeNodalLmp(DEFAULT_NODAL_LMP_REQUEST);
+    expect(res.buses).toHaveLength(5);
+    expect(res.constraints).toHaveLength(4);
+    for (const bus of res.buses) {
+      const sum = Math.round((bus.energyComponentUsd + bus.congestionComponentUsd + bus.lossComponentUsd) * 100) / 100;
+      expect(bus.totalLmpUsdPerMwh).toBeCloseTo(sum, 2);
+    }
+  });
+
+  it('keeps reference slack bus BUS1_SUBSTATION at zero congestion and zero loss', () => {
+    const res = analyzeNodalLmp(DEFAULT_NODAL_LMP_REQUEST);
+    const slack = res.buses.find((b) => b.busId === 'BUS1_SUBSTATION');
+    expect(slack).toBeDefined();
+    expect(slack?.congestionComponentUsd).toBe(0);
+    expect(slack?.lossComponentUsd).toBe(0);
+    expect(slack?.totalLmpUsdPerMwh).toBe(res.systemEnergyPriceUsd);
+  });
+
+  it('detects negative LMP (<= -$18/MWh) and 120 MW solar curtailment when L2_SOLAR_FEEDER binds', () => {
+    const res = analyzeNodalLmp({
+      solarInjectionMw: 310,
+      solarFeederLimitMw: 190,
+      bessSitingBus: 'BUS4_BESS_DEFAULT',
+    });
+    expect(res.negativePriceDetected).toBe(true);
+    expect(res.solarBusLmpUsd).toBeLessThanOrEqual(GRID_CONSTANTS.NEGATIVE_LMP_CURTAILMENT_FLOOR_USD);
+    expect(res.totalCurtailmentMw).toBeCloseTo(120, 1);
+    const l2 = res.constraints.find((c) => c.lineId === 'L2_SOLAR_FEEDER');
+    expect(l2?.isBinding).toBe(true);
+    expect(l2?.shadowPriceUsdPerMwh).toBeGreaterThan(90);
+  });
+
+  it('eliminates solar curtailment and recovers positive LMP when relocating BESS to BUS2_SOLAR_CONGESTED', () => {
+    const baseline = analyzeNodalLmp({ bessSitingBus: 'BUS4_BESS_DEFAULT' });
+    const relocated = analyzeNodalLmp({ bessSitingBus: 'BUS2_SOLAR_CONGESTED' });
+
+    expect(baseline.negativePriceDetected).toBe(true);
+    expect(relocated.negativePriceDetected).toBe(false);
+    expect(relocated.totalCurtailmentMw).toBe(0);
+    expect(relocated.curtailmentRecoveredMw).toBeCloseTo(120, 1);
+    expect(relocated.solarBusLmpUsd).toBeGreaterThan(70);
+    expect(relocated.maxNodalSpreadUsd).toBeLessThan(baseline.maxNodalSpreadUsd - 80);
+    expect(relocated.annualizedCurtailmentSavingsUsd).toBeGreaterThan(10_000_000);
+  });
+
+  it('recovers proportional solar curtailment when BESS capacity at BUS2 is smaller than trapped excess', () => {
+    const res = analyzeNodalLmp({
+      solarInjectionMw: 310,
+      solarFeederLimitMw: 190,
+      bessDispatchMw: 50,
+      bessSitingBus: 'BUS2_SOLAR_CONGESTED',
+    });
+    expect(res.totalCurtailmentMw).toBeCloseTo(70, 1);
+    expect(res.curtailmentRecoveredMw).toBeCloseTo(50, 1);
+    expect(res.negativePriceDetected).toBe(true);
+  });
+
+  it('computes negative marginal loss factors at export buses and positive loss factors at AI load bus', () => {
+    const res = analyzeNodalLmp({
+      solarInjectionMw: 180,
+      solarFeederLimitMw: 240,
+      aiDataCenterLoadMw: 240,
+      aiFeederLimitMw: 460,
+    });
+    const solar = res.buses.find((b) => b.busId === 'BUS2_SOLAR')!;
+    const wind = res.buses.find((b) => b.busId === 'BUS3_WIND')!;
+    const ai = res.buses.find((b) => b.busId === 'BUS5_AI_CAMPUS')!;
+
+    expect(solar.lossComponentUsd).toBeLessThan(0);
+    expect(wind.lossComponentUsd).toBeLessThan(0);
+    expect(ai.lossComponentUsd).toBeGreaterThan(0);
+    expect(ai.totalLmpUsdPerMwh).toBeGreaterThan(solar.totalLmpUsdPerMwh);
+  });
+
+  it('elevates AI campus LMP with positive shadow price when L5_AI_MAIN thermal limit binds', () => {
+    const res = analyzeNodalLmp({
+      aiDataCenterLoadMw: 360,
+      metroBaseLoadMw: 540,
+      aiFeederLimitMw: 380,
+      bessDispatchMw: 100,
+      bessSitingBus: 'BUS4_BESS_DEFAULT',
+    });
+    const l5 = res.constraints.find((c) => c.lineId === 'L5_AI_MAIN')!;
+    const aiBus = res.buses.find((b) => b.busId === 'BUS5_AI_CAMPUS')!;
+
+    expect(l5.isBinding).toBe(true);
+    expect(l5.shadowPriceUsdPerMwh).toBeGreaterThan(40);
+    expect(aiBus.status).toBe('CONGESTED_HIGH');
+    expect(aiBus.totalLmpUsdPerMwh).toBeGreaterThan(res.systemEnergyPriceUsd + 40);
+  });
+
+  it('relieves L5_AI_MAIN congestion and drops AI campus LMP when BESS is sited at BUS5_AI_CAMPUS', () => {
+    const bus4 = analyzeNodalLmp({
+      aiDataCenterLoadMw: 320,
+      metroBaseLoadMw: 520,
+      aiFeederLimitMw: 420,
+      bessDispatchMw: 140,
+      bessSitingBus: 'BUS4_BESS_DEFAULT',
+    });
+    const bus5 = analyzeNodalLmp({
+      aiDataCenterLoadMw: 320,
+      metroBaseLoadMw: 520,
+      aiFeederLimitMw: 420,
+      bessDispatchMw: 140,
+      bessSitingBus: 'BUS5_AI_CAMPUS',
+    });
+    const l5After = bus5.constraints.find((c) => c.lineId === 'L5_AI_MAIN')!;
+    expect(l5After.isBinding).toBe(false);
+    expect(bus5.aiCampusLmpUsd).toBeLessThan(bus4.aiCampusLmpUsd - 25);
+  });
+
+  it('clears uncongested grid with zero curtailment, zero shadow prices, and positive LMP everywhere', () => {
+    const res = analyzeNodalLmp({
+      solarInjectionMw: 160,
+      offshoreWindMw: 200,
+      solarFeederLimitMw: 280,
+      aiDataCenterLoadMw: 180,
+      aiFeederLimitMw: 500,
+    });
+    expect(res.negativePriceDetected).toBe(false);
+    expect(res.totalCurtailmentMw).toBe(0);
+    expect(res.bindingConstraintCount).toBe(0);
+    expect(res.hourlyCongestionRentUsd).toBe(0);
+    expect(res.buses.every((b) => b.totalLmpUsdPerMwh > 40)).toBe(true);
+  });
+
+  it('triggers wind curtailment and negative LMP when offshore wind exceeds 320 MW L3 subsea cable', () => {
+    const res = analyzeNodalLmp({
+      offshoreWindMw: 390,
+      solarInjectionMw: 150,
+      solarFeederLimitMw: 250,
+    });
+    const l3 = res.constraints.find((c) => c.lineId === 'L3_WIND_CABLE')!;
+    const windBus = res.buses.find((b) => b.busId === 'BUS3_WIND')!;
+
+    expect(l3.isBinding).toBe(true);
+    expect(windBus.curtailmentMw).toBeCloseTo(70, 1);
+    expect(windBus.totalLmpUsdPerMwh).toBeLessThan(0);
+    expect(windBus.status).toBe('NEGATIVE_CURTAILED');
+  });
+
+  it('raises system energy LMP monotonically with gas peaker marginal cost', () => {
+    const low = analyzeNodalLmp({ gasPeakerMarginalCostUsd: 65 });
+    const high = analyzeNodalLmp({ gasPeakerMarginalCostUsd: 145 });
+    expect(high.systemEnergyPriceUsd).toBeGreaterThan(low.systemEnergyPriceUsd + 50);
+    expect(high.aiCampusLmpUsd).toBeGreaterThan(low.aiCampusLmpUsd + 50);
+  });
+
+  it('increases hourly congestion rent when solar feeder thermal limit tightens', () => {
+    const relaxed = analyzeNodalLmp({ solarInjectionMw: 310, solarFeederLimitMw: 320 });
+    const tight = analyzeNodalLmp({ solarInjectionMw: 310, solarFeederLimitMw: 170 });
+    expect(tight.hourlyCongestionRentUsd).toBeGreaterThan(relaxed.hourlyCongestionRentUsd + 10000);
+  });
+
+  it('generates deterministic Nodal LMP audit JSON payload with baseline vs relocated benchmark', () => {
+    const a = analyzeNodalLmp(DEFAULT_NODAL_LMP_REQUEST);
+    const b = analyzeNodalLmp(DEFAULT_NODAL_LMP_REQUEST);
+    expect(a.solarBusLmpUsd).toBe(b.solarBusLmpUsd);
+    expect(a.annualizedCurtailmentSavingsUsd).toBe(b.annualizedCurtailmentSavingsUsd);
+
+    const payload = buildNodalLmpAuditPayload(DEFAULT_NODAL_LMP_REQUEST, a);
+    expect(payload.schema).toBe('GRIDPULSE-DCOPF-NODAL-LMP-V3');
+    expect(payload.buses).toHaveLength(5);
+    expect(payload.bindingCorridors).toHaveLength(4);
+    expect(payload.sitingComparison.relocatedToCongestedSolar.curtailedRenewableMw).toBe(0);
+  });
+
+  it('includes v3.0 Nodal LMP translations in both EN and VI locales', () => {
+    expect(TRANSLATIONS.EN.tabNodalLmp).toContain('05 //');
+    expect(TRANSLATIONS.VI.tabNodalLmp).toContain('05 //');
+    expect(TRANSLATIONS.EN.lmpRelocateBtn).toContain('BUS2_SOLAR');
+    expect(TRANSLATIONS.VI.lmpRelocateBtn).toContain('BUS2_SOLAR');
+    expect(TRANSLATIONS.EN.footerLeft).toContain('v3.0');
+    expect(TRANSLATIONS.VI.footerLeft).toContain('v3.0');
+  });
+
+  it('enforces zero emojis across all EN and VI SCADA translation strings', () => {
+    const emojiRegex = /[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/u;
+    for (const locale of ['EN', 'VI'] as const) {
+      for (const value of Object.values(TRANSLATIONS[locale])) {
+        expect(emojiRegex.test(value)).toBe(false);
+      }
     }
   });
 });

@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { Suspense, lazy, useMemo, useState } from 'react';
 import {
   DEFAULT_DISPATCH_REQUEST,
   DEFAULT_SWING_REQUEST,
@@ -12,14 +12,55 @@ import {
   type SwingSimulationRequest,
   type V2gBlackStartRequest,
 } from './engines/gridEngine';
-import { MicrogridScene3D, type CameraMode } from './components/MicrogridScene3D';
+import type { CameraMode } from './components/MicrogridScene3D';
 import { FrequencyOscilloscope } from './components/FrequencyOscilloscope';
-import { DuckCurveChart } from './components/DuckCurveChart';
-import { TelemetryExportTab } from './components/TelemetryExportTab';
-import { V2gBlackStartTab } from './components/V2gBlackStartTab';
 import { TRANSLATIONS, type Locale } from './i18n/translations';
+import type { NodalLmpRequest } from './engines/nodalLmpEngine';
 
-type WorkbenchTab = 'MICROGRID' | 'DUCK_CURVE' | 'TELEMETRY' | 'V2G_BLACKSTART';
+const MicrogridScene3D = lazy(() =>
+  import('./components/MicrogridScene3D').then((m) => ({ default: m.MicrogridScene3D }))
+);
+const DuckCurveChart = lazy(() =>
+  import('./components/DuckCurveChart').then((m) => ({ default: m.DuckCurveChart }))
+);
+const TelemetryExportTab = lazy(() =>
+  import('./components/TelemetryExportTab').then((m) => ({ default: m.TelemetryExportTab }))
+);
+const V2gBlackStartTab = lazy(() =>
+  import('./components/V2gBlackStartTab').then((m) => ({ default: m.V2gBlackStartTab }))
+);
+const NodalLmpTab = lazy(() =>
+  import('./components/NodalLmpTab').then((m) => ({ default: m.NodalLmpTab }))
+);
+
+type WorkbenchTab = 'MICROGRID' | 'DUCK_CURVE' | 'TELEMETRY' | 'V2G_BLACKSTART' | 'NODAL_LMP';
+
+const INITIAL_NODAL_LMP_REQ: NodalLmpRequest = {
+  solarInjectionMw: 310.0,
+  offshoreWindMw: 240.0,
+  gasPeakerMarginalCostUsd: 92.0,
+  aiDataCenterLoadMw: 310.0,
+  metroBaseLoadMw: 520.0,
+  solarFeederLimitMw: 190.0,
+  aiFeederLimitMw: 420.0,
+  bessDispatchMw: 140.0,
+  bessSitingBus: 'BUS4_BESS_DEFAULT',
+};
+
+const ScadaSkeleton: React.FC<{ label: string; height?: number }> = ({ label, height = 420 }) => (
+  <div className="panel scada-skeleton" style={{ minHeight: `${height}px` }}>
+    <div className="panel-header">
+      <div className="panel-title">{label}</div>
+      <span className="tag tag-cyan">LAZY CHUNK</span>
+    </div>
+    <div className="scada-skeleton-body">
+      <div className="skeleton-bar" style={{ width: '68%' }} />
+      <div className="skeleton-bar" style={{ width: '92%' }} />
+      <div className="skeleton-bar" style={{ width: '81%' }} />
+      <div className="skeleton-grid-box" />
+    </div>
+  </div>
+);
 
 export const App: React.FC = () => {
   const [locale, setLocale] = useState<Locale>('EN');
@@ -40,6 +81,7 @@ export const App: React.FC = () => {
 
   const [dispatchReq, setDispatchReq] = useState<Dispatch24hRequest>(DEFAULT_DISPATCH_REQUEST);
   const [v2gReq, setV2gReq] = useState<V2gBlackStartRequest>(DEFAULT_V2G_BLACKSTART_REQUEST);
+  const [nodalReq, setNodalReq] = useState<NodalLmpRequest>(INITIAL_NODAL_LMP_REQ);
 
   const simulation = useMemo(() => simulateSwing(swingReq), [swingReq]);
 
@@ -91,8 +133,15 @@ export const App: React.FC = () => {
     });
   }, [contingencyAnalysis.lines, trippedLineId, swingReq, simulation.peakBessDispatchMw]);
 
-  const dispatchResult = useMemo(() => optimizeDispatch24h(dispatchReq), [dispatchReq]);
-  const v2gResult = useMemo(() => simulateV2gAndBlackStart(v2gReq), [v2gReq]);
+  const dispatchResult = useMemo(() => {
+    if (activeTab !== 'DUCK_CURVE' && activeTab !== 'TELEMETRY') return null;
+    return optimizeDispatch24h(dispatchReq);
+  }, [activeTab, dispatchReq]);
+
+  const v2gResult = useMemo(() => {
+    if (activeTab !== 'V2G_BLACKSTART') return null;
+    return simulateV2gAndBlackStart(v2gReq);
+  }, [activeTab, v2gReq]);
 
   const applyPreset = (presetId: string) => {
     const preset = SCENARIO_PRESETS.find((p) => p.id === presetId);
@@ -223,7 +272,7 @@ export const App: React.FC = () => {
         </div>
       </header>
 
-      {/* 4 Workbench Tabs */}
+      {/* 5 Workbench Tabs */}
       <nav className="tab-bar" aria-label="SCADA Workbench Tabs">
         <button
           type="button"
@@ -253,26 +302,35 @@ export const App: React.FC = () => {
         >
           {t.tabV2gBlackStart}
         </button>
+        <button
+          type="button"
+          className={`tab-btn ${activeTab === 'NODAL_LMP' ? 'active' : ''}`}
+          onClick={() => setActiveTab('NODAL_LMP')}
+        >
+          {t.tabNodalLmp}
+        </button>
       </nav>
 
       {/* TAB 01: 3D Microgrid & Swing Control */}
       {activeTab === 'MICROGRID' && (
         <div className="workbench-grid">
           <div style={{ display: 'flex', flexDirection: 'column', gap: '14px', minWidth: 0 }}>
-            <MicrogridScene3D
-              simulation={simulation}
-              lines={activeLines}
-              bessFcrEnabled={swingReq.bessFcrEnabled}
-              disturbanceType={swingReq.disturbanceType}
-              solarPvMw={swingReq.solarPvMw}
-              aiDataCenterMw={
-                swingReq.aiDataCenterBaseMw +
-                (swingReq.disturbanceType === 'AI_LOAD_SURGE' ? swingReq.disturbanceMagnitudeMw : 0)
-              }
-              cameraMode={cameraMode}
-              locale={locale}
-              onCameraModeChange={setCameraMode}
-            />
+            <Suspense fallback={<ScadaSkeleton label={t.loadingModule} height={495} />}>
+              <MicrogridScene3D
+                simulation={simulation}
+                lines={activeLines}
+                bessFcrEnabled={swingReq.bessFcrEnabled}
+                disturbanceType={swingReq.disturbanceType}
+                solarPvMw={swingReq.solarPvMw}
+                aiDataCenterMw={
+                  swingReq.aiDataCenterBaseMw +
+                  (swingReq.disturbanceType === 'AI_LOAD_SURGE' ? swingReq.disturbanceMagnitudeMw : 0)
+                }
+                cameraMode={cameraMode}
+                locale={locale}
+                onCameraModeChange={setCameraMode}
+              />
+            </Suspense>
 
             <FrequencyOscilloscope
               simulation={simulation}
@@ -372,7 +430,6 @@ export const App: React.FC = () => {
                   </button>
                 </div>
 
-                {/* Instant Stabilization Verdict Box */}
                 <div
                   style={{
                     padding: '10px 12px',
@@ -553,36 +610,53 @@ export const App: React.FC = () => {
         </div>
       )}
 
-      {/* TAB 02: 24h Duck Curve & BESS Arbitrage */}
-      {activeTab === 'DUCK_CURVE' && (
-        <DuckCurveChart
-          request={dispatchReq}
-          result={dispatchResult}
-          locale={locale}
-          onChangeRequest={(partial) => setDispatchReq((prev) => ({ ...prev, ...partial }))}
-        />
+      {/* TAB 02: 24h Duck Curve & BESS Arbitrage (Lazy Chunk) */}
+      {activeTab === 'DUCK_CURVE' && dispatchResult && (
+        <Suspense fallback={<ScadaSkeleton label={t.loadingModule} />}>
+          <DuckCurveChart
+            request={dispatchReq}
+            result={dispatchResult}
+            locale={locale}
+            onChangeRequest={(partial) => setDispatchReq((prev) => ({ ...prev, ...partial }))}
+          />
+        </Suspense>
       )}
 
-      {/* TAB 03: IEEE 1547 / IEC 61850 / OpenADR 3.0 Export */}
-      {activeTab === 'TELEMETRY' && (
-        <TelemetryExportTab
-          swingRequest={swingReq}
-          simulation={simulation}
-          lines={activeLines}
-          dispatchResult={dispatchResult}
-          locale={locale}
-        />
+      {/* TAB 03: IEEE 1547 / IEC 61850 / OpenADR 3.0 Export (Lazy Chunk) */}
+      {activeTab === 'TELEMETRY' && dispatchResult && (
+        <Suspense fallback={<ScadaSkeleton label={t.loadingModule} />}>
+          <TelemetryExportTab
+            swingRequest={swingReq}
+            simulation={simulation}
+            lines={activeLines}
+            dispatchResult={dispatchResult}
+            locale={locale}
+          />
+        </Suspense>
       )}
 
-      {/* TAB 04: EV V2G Aggregator & Grid-Forming Black-Start */}
-      {activeTab === 'V2G_BLACKSTART' && (
-        <V2gBlackStartTab
-          request={v2gReq}
-          result={v2gResult}
-          locale={locale}
-          onChangeRequest={(partial) => setV2gReq((prev) => ({ ...prev, ...partial }))}
-          onApplyFullRequest={(next) => setV2gReq(next)}
-        />
+      {/* TAB 04: EV V2G Aggregator & Grid-Forming Black-Start (Lazy Chunk) */}
+      {activeTab === 'V2G_BLACKSTART' && v2gResult && (
+        <Suspense fallback={<ScadaSkeleton label={t.loadingModule} />}>
+          <V2gBlackStartTab
+            request={v2gReq}
+            result={v2gResult}
+            locale={locale}
+            onChangeRequest={(partial) => setV2gReq((prev) => ({ ...prev, ...partial }))}
+            onApplyFullRequest={(next) => setV2gReq(next)}
+          />
+        </Suspense>
+      )}
+
+      {/* TAB 05: 5-Bus Nodal LMP & Renewable Curtailment Heatmap (Lazy Chunk) */}
+      {activeTab === 'NODAL_LMP' && (
+        <Suspense fallback={<ScadaSkeleton label={t.loadingModule} />}>
+          <NodalLmpTab
+            request={nodalReq}
+            locale={locale}
+            onChangeRequest={(partial) => setNodalReq((prev) => ({ ...prev, ...partial }))}
+          />
+        </Suspense>
       )}
 
       <footer className="scada-footer">

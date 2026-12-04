@@ -28,10 +28,11 @@ public sealed class GridApiIntegrationTests : IClassFixture<WebApplicationFactor
 
         var body = await response.Content.ReadAsStringAsync();
         Assert.Contains("healthy", body);
-        Assert.Contains("2.0.0", body);
+        Assert.Contains("3.0.0", body);
         Assert.Contains("gridpulse-kernel-dotnet", body);
         Assert.Contains("IEEE 1547-2018", body);
         Assert.Contains("ISO 15118-20", body);
+        Assert.Contains("DC-OPF Nodal LMP", body);
     }
 
     [Fact]
@@ -137,5 +138,59 @@ public sealed class GridApiIntegrationTests : IClassFixture<WebApplicationFactor
         Assert.NotNull(result);
         Assert.Equal(BlackStartOverallStatus.PARTIAL_ISLAND_HOLD, result.RestorationStatus);
         Assert.False(result.SyncCheckPassed);
+    }
+
+    [Fact]
+    public async Task NodalLmpEndpoint_DefaultSitingDetectsNegativeSolarLmpAndCurtailment()
+    {
+        var payload = new NodalLmpRequest(
+            SolarInjectionMw: 310.0,
+            SolarFeederLimitMw: 190.0,
+            BessSitingBus: BessSitingBus.BUS4_BESS_DEFAULT
+        );
+        var response = await _client.PostAsJsonAsync("/api/v1/grid/nodal-lmp", payload, _jsonOptions);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+
+        var result = await response.Content.ReadFromJsonAsync<NodalLmpResult>(_jsonOptions);
+        Assert.NotNull(result);
+        Assert.Equal(5, result.Buses.Count);
+        Assert.True(result.NegativePriceDetected);
+        Assert.True(result.SolarBusLmpUsd <= GridConstants.NegativeLmpCurtailmentFloorUsd);
+        Assert.Equal(120.0, result.TotalCurtailmentMw, 1);
+    }
+
+    [Fact]
+    public async Task NodalLmpEndpoint_RelocatingBessToSolarBusEliminatesCurtailment()
+    {
+        var payload = new NodalLmpRequest(
+            SolarInjectionMw: 310.0,
+            SolarFeederLimitMw: 190.0,
+            BessDispatchMw: 140.0,
+            BessSitingBus: BessSitingBus.BUS2_SOLAR_CONGESTED
+        );
+        var response = await _client.PostAsJsonAsync("/api/v1/grid/nodal-lmp", payload, _jsonOptions);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+
+        var result = await response.Content.ReadFromJsonAsync<NodalLmpResult>(_jsonOptions);
+        Assert.NotNull(result);
+        Assert.False(result.NegativePriceDetected);
+        Assert.Equal(0.0, result.TotalCurtailmentMw);
+        Assert.True(result.SolarBusLmpUsd > 70.0);
+    }
+
+    [Fact]
+    public async Task NodalLmpEndpoint_RejectsNonPositiveFeederLimit()
+    {
+        var payload = new NodalLmpRequest(SolarFeederLimitMw: 0.0);
+        var response = await _client.PostAsJsonAsync("/api/v1/grid/nodal-lmp", payload, _jsonOptions);
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task NodalLmpEndpoint_RejectsNegativeBessDispatch()
+    {
+        var payload = new NodalLmpRequest(BessDispatchMw: -25.0);
+        var response = await _client.PostAsJsonAsync("/api/v1/grid/nodal-lmp", payload, _jsonOptions);
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
     }
 }

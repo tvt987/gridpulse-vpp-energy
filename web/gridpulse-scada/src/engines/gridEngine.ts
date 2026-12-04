@@ -21,6 +21,8 @@ export const GRID_CONSTANTS = {
   MIN_BLACKSTART_BESS_SOC_PCT: 25.0,
   MAX_SYNC_CHECK_PHASE_ERROR_DEG: 5.0,
   MAX_SAFE_TRANSFORMER_INRUSH_PU: 1.45,
+  NEGATIVE_LMP_CURTAILMENT_FLOOR_USD: -18.0,
+  ANNUAL_CONGESTED_SOLAR_HOURS: 1400,
 } as const;
 
 export type DisturbanceType =
@@ -1623,3 +1625,5 @@ export function buildIso15118BlackStartPayload(
     complianceVerdict: res.complianceVerdict,
   };
 }
+
+export * from './nodalLmpEngine';

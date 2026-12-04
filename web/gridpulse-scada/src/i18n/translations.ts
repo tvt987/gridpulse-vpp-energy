@@ -11,6 +11,8 @@ export interface ScadaTranslations {
   tabDuckCurve: string;
   tabTelemetry: string;
   tabV2gBlackStart: string;
+  tabNodalLmp: string;
+  loadingModule: string;
   sceneTitle: string;
   sceneSubtitle: string;
   sceneFreqNadir: string;
@@ -88,6 +90,19 @@ export interface ScadaTranslations {
   v2gExportTitle: string;
   v2gFaultInject: string;
   v2gFaultClear: string;
+  lmpKpiSolar: string;
+  lmpKpiAi: string;
+  lmpKpiCurtail: string;
+  lmpKpiSavings: string;
+  lmpMapTitle: string;
+  lmpMapSubtitle: string;
+  lmpTableTitle: string;
+  lmpTableSubtitle: string;
+  lmpSitingTitle: string;
+  lmpRelocateBtn: string;
+  lmpRestoreBus4Btn: string;
+  lmpControlsTitle: string;
+  lmpExportTitle: string;
   footerLeft: string;
   footerRight: string;
 }
@@ -105,6 +120,8 @@ export const TRANSLATIONS: Record<Locale, ScadaTranslations> = {
     tabDuckCurve: '02 // 24H DUCK-CURVE & BESS ARBITRAGE',
     tabTelemetry: '03 // IEEE 1547 / IEC 61850 TELEMETRY',
     tabV2gBlackStart: '04 // EV V2G AGGREGATOR & BLACK-START',
+    tabNodalLmp: '05 // NODAL LMP & CURTAILMENT HEATMAP',
+    loadingModule: 'HYDRATING SCADA SUBSYSTEM MODULE...',
     sceneTitle: 'REGIONAL 5-BUS SMART MICROGRID // 3D LIVE DIGITAL TWIN',
     sceneSubtitle: 'DRAG TO ORBIT · SCROLL TO ZOOM · REAL-TIME SWING & THERMAL FLOW TELEMETRY',
     sceneFreqNadir: 'FREQ NADIR',
@@ -182,8 +199,21 @@ export const TRANSLATIONS: Record<Locale, ScadaTranslations> = {
     v2gExportTitle: 'IEEE 1547 / ISO 15118-20 BLACK-START JSON EXPORT',
     v2gFaultInject: 'INJECT STAGE-3 25-SYNC PHASE FAULT',
     v2gFaultClear: 'CLEAR STAGE-3 SYNC FAULT (NOMINAL)',
-    footerLeft: 'GRIDPULSE-VPP-ENERGY v2.0 // ARCHITECTED BY TRUONG VAN TINH (TVT987)',
-    footerRight: 'DETERMINISTIC PARITY: .NET 10 KERNEL <-> TYPESCRIPT BROWSER TWIN · ZERO COLD-START',
+    lmpKpiSolar: 'SOLAR BUS (BUS2) NODAL LMP',
+    lmpKpiAi: 'AI CAMPUS (BUS5) NODAL LMP',
+    lmpKpiCurtail: 'TRAPPED RENEWABLE CURTAILMENT',
+    lmpKpiSavings: 'ANNUALIZED BESS SITING RECOVERY',
+    lmpMapTitle: '5-BUS NODAL LMP & RENEWABLE CURTAILMENT HEATMAP (DC-OPF)',
+    lmpMapSubtitle: 'LMP = ENERGY + CONGESTION + MARGINAL LOSS · CLICK ANY BUS FOR PRICE WATERFALL',
+    lmpTableTitle: '5-BUS NODAL LMP DECOMPOSITION & BINDING CORRIDOR SHADOW PRICES',
+    lmpTableSubtitle: 'EXACT ADDITIVE INVARIANT: LMP_i = LAMBDA_ENERGY + CONGESTION_i + LOSS_i',
+    lmpSitingTitle: 'BESS SITING OPTIMIZATION & CONGESTION RELIEF',
+    lmpRelocateBtn: 'RELOCATE BESS TO CONGESTED BUS (BUS2_SOLAR)',
+    lmpRestoreBus4Btn: 'RETURN BESS TO DEFAULT HUB (BUS4_BESS)',
+    lmpControlsTitle: 'DC-OPF GENERATION, LOAD & THERMAL LIMITS',
+    lmpExportTitle: 'DC-OPF NODAL LMP AUDIT JSON EXPORT',
+    footerLeft: 'GRIDPULSE-VPP-ENERGY v3.0 // ARCHITECTED BY TRUONG VAN TINH (TVT987)',
+    footerRight: 'DETERMINISTIC PARITY: .NET 10 KERNEL <-> TYPESCRIPT BROWSER TWIN · STRICT OWASP CSP · LAZY CHUNKS',
   },
   VI: {
     brandTitle: 'GRIDPULSE VPP // BẢN SAO SỐ LƯỚI VI MÔ OPF & TẦN SỐ 50HZ',
@@ -197,6 +227,8 @@ export const TRANSLATIONS: Record<Locale, ScadaTranslations> = {
     tabDuckCurve: '02 // ĐƯỜNG CONG VỊT 24H & KINH DOANH BESS',
     tabTelemetry: '03 // ĐO LƯỜNG IEEE 1547 / IEC 61850',
     tabV2gBlackStart: '04 // TỔNG HỢP EV V2G & KHỞI ĐỘNG ĐEN',
+    tabNodalLmp: '05 // BẢN ĐỒ GIÁ NÚT LMP & CẮT GIẢM TÁI TẠO',
+    loadingModule: 'ĐANG NẠP PHÂN HỆ SCADA...',
     sceneTitle: 'LƯỚI VI MÔ THÔNG MINH 5-BUS // MÔ HÌNH 3D THỜI GIAN THỰC',
     sceneSubtitle: 'KÉO ĐỂ XOAY · CUỘN ĐỂ PHÓNG TO · GIÁM SÁT DAO ĐỘNG TẦN SỐ & QUÁ TẢI ĐƯỜNG DÂY',
     sceneFreqNadir: 'TẦN SỐ ĐÁY',
@@ -274,7 +306,20 @@ export const TRANSLATIONS: Record<Locale, ScadaTranslations> = {
     v2gExportTitle: 'XUẤT BÁO CÁO JSON IEEE 1547 / ISO 15118-20',
     v2gFaultInject: 'TIÊM LỖI LỆCH PHA 25-SYNC GIAI ĐOẠN 3',
     v2gFaultClear: 'XÓA LỖI ĐỒNG BỘ (CHẾ ĐỘ CHUẨN)',
-    footerLeft: 'GRIDPULSE-VPP-ENERGY v2.0 // KIẾN TRÚC BỞI TRƯƠNG VĂN TÌNH (TVT987)',
-    footerRight: 'ĐỒNG NHẤT TOÁN HỌC: LÕI .NET 10 <-> BẢN SAO TYPESCRIPT · KHÔNG ĐỘ TRỄ KHỞI ĐỘNG',
+    lmpKpiSolar: 'GIÁ BIÊN NÚT ĐIỆN MẶT TRỜI (BUS2)',
+    lmpKpiAi: 'GIÁ BIÊN NÚT TRUNG TÂM AI (BUS5)',
+    lmpKpiCurtail: 'CÔNG SUẤT TÁI TẠO BỊ CẮT GIẢM',
+    lmpKpiSavings: 'GIÁ TRỊ THU HỒI BESS HÀNG NĂM',
+    lmpMapTitle: 'BẢN ĐỒ NHIỆT GIÁ NÚT LMP 5-BUS & CẮT GIẢM NĂNG LƯỢNG TÁI TẠO',
+    lmpMapSubtitle: 'LMP = NĂNG LƯỢNG + NGHẼN MẠCH + TỔN THẤT BIÊN · CHỌN NÚT ĐỂ XEM PHÂN TÁCH GIÁ',
+    lmpTableTitle: 'PHÂN TÁCH GIÁ NÚT LMP 5-BUS & GIÁ BÓNG NGHẼN ĐƯỜNG DÂY',
+    lmpTableSubtitle: 'BẤT BIẾN CỘNG CHÍNH XÁC: LMP_i = LAMBDA_ENERGY + CONGESTION_i + LOSS_i',
+    lmpSitingTitle: 'TỐI ƯU VỊ TRÍ ĐẶT BESS & GIẢI TỎA NGHẼN MẠCH',
+    lmpRelocateBtn: 'DI DỜI BESS TỚI NÚT NGHẼN MẶT TRỜI (BUS2_SOLAR)',
+    lmpRestoreBus4Btn: 'ĐƯA BESS VỀ TRẠM MẶC ĐỊNH (BUS4_BESS)',
+    lmpControlsTitle: 'THÔNG SỐ PHÁT ĐIỆN, PHỤ TẢI & GIỚI HẠN NHIỆT DC-OPF',
+    lmpExportTitle: 'XUẤT BÁO CÁO KIỂM TOÁN GIÁ NÚT LMP (JSON)',
+    footerLeft: 'GRIDPULSE-VPP-ENERGY v3.0 // KIẾN TRÚC BỞI TRƯƠNG VĂN TÌNH (TVT987)',
+    footerRight: 'ĐỒNG NHẤT TOÁN HỌC: LÕI .NET 10 <-> BẢN SAO TYPESCRIPT · OWASP CSP NGHIÊM NGẶT · LAZY CHUNKS',
   },
 };

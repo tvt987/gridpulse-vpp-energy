@@ -20,6 +20,7 @@ builder.Services.AddSingleton<SwingEquationEngine>();
 builder.Services.AddSingleton<ContingencyAnalyzer>();
 builder.Services.AddSingleton<EconomicDispatchOptimizer>();
 builder.Services.AddSingleton<V2gBlackStartEngine>();
+builder.Services.AddSingleton<NodalLmpEngine>();
 
 var app = builder.Build();
 
@@ -33,10 +34,10 @@ if (app.Environment.IsDevelopment())
 app.MapGet("/health", () => Results.Ok(new
 {
     status = "healthy",
-    version = "2.0.0",
+    version = "3.0.0",
     service = "gridpulse-kernel-dotnet",
     nominalFrequencyHz = GridConstants.NominalFrequencyHz,
-    standards = new[] { "IEEE 1547-2018", "IEC 61850", "OpenADR 3.0", "ISO 15118-20" },
+    standards = new[] { "IEEE 1547-2018", "IEC 61850", "OpenADR 3.0", "ISO 15118-20", "DC-OPF Nodal LMP" },
     timestampUtc = DateTimeOffset.UtcNow
 }))
 .WithName("GetHealth");
@@ -111,6 +112,30 @@ app.MapPost("/api/v1/grid/v2g-blackstart", (V2gBlackStartRequest? request, V2gBl
     return Results.Ok(result);
 })
 .WithName("SimulateV2gBlackStart");
+
+app.MapPost("/api/v1/grid/nodal-lmp", (NodalLmpRequest? request, NodalLmpEngine engine) =>
+{
+    var req = request ?? new NodalLmpRequest();
+    if (req.SolarFeederLimitMw <= 0 || req.AiFeederLimitMw <= 0 || req.GasPeakerMarginalCostUsd <= 0)
+    {
+        return Results.BadRequest(new
+        {
+            error = "SolarFeederLimitMw, AiFeederLimitMw, and GasPeakerMarginalCostUsd must be strictly positive."
+        });
+    }
+
+    if (req.SolarInjectionMw < 0 || req.OffshoreWindMw < 0 || req.BessDispatchMw < 0)
+    {
+        return Results.BadRequest(new
+        {
+            error = "SolarInjectionMw, OffshoreWindMw, and BessDispatchMw cannot be negative."
+        });
+    }
+
+    var result = engine.Analyze(req);
+    return Results.Ok(result);
+})
+.WithName("AnalyzeNodalLmp");
 
 app.Run();
 

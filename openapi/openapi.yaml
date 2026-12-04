@@ -1,12 +1,13 @@
 openapi: 3.1.0
 info:
   title: GridPulse VPP Kernel API
-  version: 2.0.0
+  version: 3.0.0
   description: >
     Virtual Power Plant (VPP), 5-Bus Regional Microgrid Optimal Power Flow (DC-OPF/LODF),
     Swing-Equation 50.00 Hz Frequency Control Twin, Bellman Dynamic Programming 24-Hour
-    Duck-Curve BESS Arbitrage Optimizer, and ISO 15118-20 EV V2G Aggregator + 4-Stage
-    Grid-Forming Inverter Black-Start Restoration Engine (.NET 10 Minimal API).
+    Duck-Curve BESS Arbitrage Optimizer, ISO 15118-20 EV V2G Aggregator + 4-Stage
+    Grid-Forming Inverter Black-Start Restoration Engine, and 5-Bus Nodal LMP Congestion &
+    Renewable Curtailment Analyzer (.NET 10 Minimal API).
   contact:
     name: Truong Van Tinh
     url: https://github.com/tvt987/gridpulse-vpp-energy
@@ -122,6 +123,26 @@ paths:
                 $ref: '#/components/schemas/V2gBlackStartResult'
         '400':
           description: Invalid EV fleet count (<2000 or >50000), commuter SoC floor (<60%), or non-positive power parameter
+
+  /api/v1/grid/nodal-lmp:
+    post:
+      operationId: analyzeNodalLmp
+      summary: Compute 5-bus DC-OPF Nodal LMP (Energy + Congestion + Loss), curtailment, and BESS siting relocation recovery
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/NodalLmpRequest'
+      responses:
+        '200':
+          description: 5-bus Nodal LMP breakdown, binding corridor shadow prices, and BUS4 vs BUS2 siting recovery benchmark
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NodalLmpResult'
+        '400':
+          description: Invalid feeder thermal limit or negative injection/dispatch parameter
 
 components:
   schemas:
@@ -423,3 +444,93 @@ components:
           items:
             $ref: '#/components/schemas/BlackStartTimelinePoint'
         complianceVerdict: { type: string }
+
+    BessSitingBus:
+      type: string
+      enum: [BUS4_BESS_DEFAULT, BUS2_SOLAR_CONGESTED, BUS5_AI_CAMPUS]
+
+    NodalBusStatus:
+      type: string
+      enum: [NEGATIVE_CURTAILED, CONGESTED_HIGH, OPTIMAL_RELIEVED, NOMINAL]
+
+    NodalLmpRequest:
+      type: object
+      properties:
+        solarInjectionMw: { type: number, default: 310.0 }
+        offshoreWindMw: { type: number, default: 240.0 }
+        gasPeakerMarginalCostUsd: { type: number, default: 92.0 }
+        aiDataCenterLoadMw: { type: number, default: 310.0 }
+        metroBaseLoadMw: { type: number, default: 520.0 }
+        solarFeederLimitMw: { type: number, default: 190.0 }
+        aiFeederLimitMw: { type: number, default: 420.0 }
+        bessDispatchMw: { type: number, default: 140.0 }
+        bessSitingBus:
+          $ref: '#/components/schemas/BessSitingBus'
+
+    BusLmpNode:
+      type: object
+      properties:
+        busId: { type: string }
+        busName: { type: string }
+        netInjectionMw: { type: number }
+        energyComponentUsd: { type: number }
+        congestionComponentUsd: { type: number }
+        lossComponentUsd: { type: number }
+        totalLmpUsdPerMwh: { type: number }
+        curtailmentMw: { type: number }
+        status:
+          $ref: '#/components/schemas/NodalBusStatus'
+
+    CorridorConstraint:
+      type: object
+      properties:
+        lineId: { type: string }
+        corridorName: { type: string }
+        fromBus: { type: string }
+        toBus: { type: string }
+        flowMw: { type: number }
+        thermalLimitMw: { type: number }
+        loadingPct: { type: number }
+        isBinding: { type: boolean }
+        shadowPriceUsdPerMwh: { type: number }
+
+    NodalLmpComparisonSummary:
+      type: object
+      properties:
+        sitingBus:
+          $ref: '#/components/schemas/BessSitingBus'
+        solarBusLmpUsd: { type: number }
+        aiCampusLmpUsd: { type: number }
+        maxNodalSpreadUsd: { type: number }
+        curtailedRenewableMw: { type: number }
+        hourlyCongestionRentUsd: { type: number }
+        hourlyCurtailmentLossUsd: { type: number }
+
+    NodalLmpResult:
+      type: object
+      properties:
+        activeSitingBus:
+          $ref: '#/components/schemas/BessSitingBus'
+        systemEnergyPriceUsd: { type: number }
+        solarBusLmpUsd: { type: number }
+        aiCampusLmpUsd: { type: number }
+        maxNodalSpreadUsd: { type: number }
+        totalCurtailmentMw: { type: number }
+        curtailmentRecoveredMw: { type: number }
+        negativePriceDetected: { type: boolean }
+        bindingConstraintCount: { type: integer }
+        hourlyCongestionRentUsd: { type: number }
+        annualizedCurtailmentSavingsUsd: { type: number }
+        buses:
+          type: array
+          items:
+            $ref: '#/components/schemas/BusLmpNode'
+        constraints:
+          type: array
+          items:
+            $ref: '#/components/schemas/CorridorConstraint'
+        baselineDefaultSiting:
+          $ref: '#/components/schemas/NodalLmpComparisonSummary'
+        relocatedSolarSiting:
+          $ref: '#/components/schemas/NodalLmpComparisonSummary'
+        optimizationVerdict: { type: string }

@@ -24,6 +24,8 @@ public static class GridConstants
     public const double MinBlackStartBessSocPct = 25.0;
     public const double MaxSyncCheckPhaseErrorDeg = 5.0;
     public const double MaxSafeTransformerInrushPu = 1.45;
+    public const double NegativeLmpCurtailmentFloorUsd = -18.0;
+    public const int AnnualCongestedSolarHours = 1400;
 }
 
 public enum DisturbanceType
@@ -302,4 +304,84 @@ public sealed record V2gBlackStartResult(
     IReadOnlyList<BlackStartStageReport> Stages,
     IReadOnlyList<BlackStartTimelinePoint> Timeline,
     string ComplianceVerdict
+);
+
+public enum BessSitingBus
+{
+    BUS4_BESS_DEFAULT,
+    BUS2_SOLAR_CONGESTED,
+    BUS5_AI_CAMPUS
+}
+
+public enum NodalBusStatus
+{
+    NEGATIVE_CURTAILED,
+    CONGESTED_HIGH,
+    OPTIMAL_RELIEVED,
+    NOMINAL
+}
+
+public sealed record NodalLmpRequest(
+    double SolarInjectionMw = 310.0,
+    double OffshoreWindMw = 240.0,
+    double GasPeakerMarginalCostUsd = 92.0,
+    double AiDataCenterLoadMw = 310.0,
+    double MetroBaseLoadMw = 520.0,
+    double SolarFeederLimitMw = 190.0,
+    double AiFeederLimitMw = 420.0,
+    double BessDispatchMw = 140.0,
+    BessSitingBus BessSitingBus = BessSitingBus.BUS4_BESS_DEFAULT
+);
+
+public sealed record BusLmpNode(
+    string BusId,
+    string BusName,
+    double NetInjectionMw,
+    double EnergyComponentUsd,
+    double CongestionComponentUsd,
+    double LossComponentUsd,
+    double TotalLmpUsdPerMwh,
+    double CurtailmentMw,
+    NodalBusStatus Status
+);
+
+public sealed record CorridorConstraint(
+    string LineId,
+    string CorridorName,
+    string FromBus,
+    string ToBus,
+    double FlowMw,
+    double ThermalLimitMw,
+    double LoadingPct,
+    bool IsBinding,
+    double ShadowPriceUsdPerMwh
+);
+
+public sealed record NodalLmpComparisonSummary(
+    BessSitingBus SitingBus,
+    double SolarBusLmpUsd,
+    double AiCampusLmpUsd,
+    double MaxNodalSpreadUsd,
+    double CurtailedRenewableMw,
+    double HourlyCongestionRentUsd,
+    double HourlyCurtailmentLossUsd
+);
+
+public sealed record NodalLmpResult(
+    BessSitingBus ActiveSitingBus,
+    double SystemEnergyPriceUsd,
+    double SolarBusLmpUsd,
+    double AiCampusLmpUsd,
+    double MaxNodalSpreadUsd,
+    double TotalCurtailmentMw,
+    double CurtailmentRecoveredMw,
+    bool NegativePriceDetected,
+    int BindingConstraintCount,
+    double HourlyCongestionRentUsd,
+    double AnnualizedCurtailmentSavingsUsd,
+    IReadOnlyList<BusLmpNode> Buses,
+    IReadOnlyList<CorridorConstraint> Constraints,
+    NodalLmpComparisonSummary BaselineDefaultSiting,
+    NodalLmpComparisonSummary RelocatedSolarSiting,
+    string OptimizationVerdict
 );

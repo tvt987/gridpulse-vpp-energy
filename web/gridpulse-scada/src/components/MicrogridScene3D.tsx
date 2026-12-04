@@ -5,8 +5,9 @@ import type {
   SwingSimulationResult,
   TransmissionLineState,
 } from '../engines/gridEngine';
+import { TRANSLATIONS, type Locale } from '../i18n/translations';
 
-export type CameraMode = 'ISO' | 'SUBSTATION' | 'TOP';
+export type CameraMode = 'ISO' | 'SUBSTATION' | 'BESS' | 'TOP';
 
 interface MicrogridScene3DProps {
   simulation: SwingSimulationResult;
@@ -16,6 +17,7 @@ interface MicrogridScene3DProps {
   solarPvMw: number;
   aiDataCenterMw: number;
   cameraMode: CameraMode;
+  locale: Locale;
   onCameraModeChange: (mode: CameraMode) => void;
 }
 
@@ -31,6 +33,7 @@ interface LineVisual {
 const CAMERA_PRESETS: Record<CameraMode, { pos: [number, number, number]; target: [number, number, number] }> = {
   ISO: { pos: [24, 17, 25], target: [0, 1.2, 0] },
   SUBSTATION: { pos: [8.5, 6.2, 11.5], target: [-1.5, 1.8, -1.0] },
+  BESS: { pos: [-16.5, 8.8, 17.5], target: [-6.5, 1.5, 8.2] },
   TOP: { pos: [0.1, 32, 0.1], target: [0, 0, 0] },
 };
 
@@ -42,8 +45,10 @@ export const MicrogridScene3D: React.FC<MicrogridScene3DProps> = ({
   solarPvMw,
   aiDataCenterMw,
   cameraMode,
+  locale,
   onCameraModeChange,
 }) => {
+  const t = TRANSLATIONS[locale];
   const mountRef = useRef<HTMLDivElement | null>(null);
   const [webglFailed, setWebglFailed] = useState(false);
 
@@ -84,8 +89,7 @@ export const MicrogridScene3D: React.FC<MicrogridScene3DProps> = ({
     renderer.setClearColor(0x080d11, 1);
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-    container.innerHTML = '';
-    container.appendChild(renderer.domElement);
+    container.replaceChildren(renderer.domElement);
 
     const scene = new THREE.Scene();
     scene.fog = new THREE.FogExp2(0x080d11, 0.014);
@@ -626,11 +630,11 @@ export const MicrogridScene3D: React.FC<MicrogridScene3DProps> = ({
     <div className="panel">
       <div className="panel-header">
         <div>
-          <div className="panel-title">REGIONAL 5-BUS SMART MICROGRID // 3D LIVE DIGITAL TWIN</div>
-          <div className="panel-subtitle">DRAG TO ORBIT · SCROLL TO ZOOM · REAL-TIME SWING &amp; THERMAL FLOW TELEMETRY</div>
+          <div className="panel-title">{t.sceneTitle}</div>
+          <div className="panel-subtitle">{t.sceneSubtitle}</div>
         </div>
         <div className="camera-bar">
-          {(['ISO', 'SUBSTATION', 'TOP'] as CameraMode[]).map((mode) => (
+          {(['ISO', 'SUBSTATION', 'BESS', 'TOP'] as CameraMode[]).map((mode) => (
             <button
               key={mode}
               type="button"
@@ -648,7 +652,7 @@ export const MicrogridScene3D: React.FC<MicrogridScene3DProps> = ({
           <div style={{ padding: '24px', height: '100%', display: 'grid', placeItems: 'center' }}>
             <svg viewBox="0 0 640 340" style={{ width: '100%', maxHeight: '360px' }}>
               <rect x="0" y="0" width="640" height="340" fill="#080d11" stroke="#1f2e3d" />
-              <text x="20" y="28" fill="#8ea3b8" fontFamily="JetBrains Mono" fontSize="11">
+              <text x="20" y="28" fill="#a6bacd" fontFamily="JetBrains Mono" fontSize="11">
                 WEBGL FALLBACK // 5-BUS REGIONAL MICROGRID SCHEMATIC
               </text>
               <line x1="320" y1="50" x2="320" y2="120" stroke={lines[0]?.isTripped ? '#ef4444' : '#10b981'} strokeWidth="3" strokeDasharray={lines[0]?.isTripped ? '6 4' : undefined} />
@@ -674,7 +678,7 @@ export const MicrogridScene3D: React.FC<MicrogridScene3DProps> = ({
 
         <div className="scene-overlay-top">
           <div className="scene-hud-tag">
-            FREQ NADIR: <span className={simulation.uflsTriggered ? 'text-crimson' : 'text-emerald'}>{simulation.nadirFrequencyHz.toFixed(3)} HZ</span>
+            {t.sceneFreqNadir}: <span className={simulation.uflsTriggered ? 'text-crimson' : 'text-emerald'}>{simulation.nadirFrequencyHz.toFixed(3)} HZ</span>
             {' | '}H_EFF: <span className="text-cyan">{simulation.effectiveInertiaH.toFixed(2)} S</span>
             {' | '}ROCOF: <span className={simulation.maxAbsRocofHzPerSec > 1 ? 'text-crimson' : 'text-amber'}>{simulation.maxAbsRocofHzPerSec.toFixed(3)} HZ/S</span>
           </div>
@@ -682,13 +686,13 @@ export const MicrogridScene3D: React.FC<MicrogridScene3DProps> = ({
 
         <div className="scene-legend">
           <div className="legend-strip">
-            <span className="legend-item"><span className="swatch" style={{ background: '#f59e0b' }} />SOLAR PV &amp; HV SUB</span>
-            <span className="legend-item"><span className="swatch" style={{ background: '#06b6d4' }} />MEGAPACK BESS FCR</span>
-            <span className="legend-item"><span className="swatch" style={{ background: '#10b981' }} />NOMINAL / WIND / AI DC</span>
-            <span className="legend-item"><span className="swatch" style={{ background: '#ef4444' }} />OVERLOAD / N-1 TRIP</span>
+            <span className="legend-item"><span className="swatch" style={{ background: '#f59e0b' }} />{t.legendSolarSub}</span>
+            <span className="legend-item"><span className="swatch" style={{ background: '#06b6d4' }} />{t.legendBess}</span>
+            <span className="legend-item"><span className="swatch" style={{ background: '#10b981' }} />{t.legendNominal}</span>
+            <span className="legend-item"><span className="swatch" style={{ background: '#ef4444' }} />{t.legendOverload}</span>
           </div>
           <div className="scene-hud-tag">
-            BESS FCR: <span className={bessFcrEnabled ? 'text-cyan' : 'text-crimson'}>{bessFcrEnabled ? 'VSG ACTIVE (<140MS)' : 'BYPASSED'}</span>
+            {t.sceneBessFcr}: <span className={bessFcrEnabled ? 'text-cyan' : 'text-crimson'}>{bessFcrEnabled ? t.sceneVsgActive : t.sceneBypassed}</span>
           </div>
         </div>
       </div>

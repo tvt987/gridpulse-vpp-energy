@@ -19,6 +19,7 @@ builder.Services.AddOpenApi();
 builder.Services.AddSingleton<SwingEquationEngine>();
 builder.Services.AddSingleton<ContingencyAnalyzer>();
 builder.Services.AddSingleton<EconomicDispatchOptimizer>();
+builder.Services.AddSingleton<V2gBlackStartEngine>();
 
 var app = builder.Build();
 
@@ -32,9 +33,10 @@ if (app.Environment.IsDevelopment())
 app.MapGet("/health", () => Results.Ok(new
 {
     status = "healthy",
+    version = "2.0.0",
     service = "gridpulse-kernel-dotnet",
     nominalFrequencyHz = GridConstants.NominalFrequencyHz,
-    standards = new[] { "IEEE 1547-2018", "IEC 61850", "OpenADR 3.0" },
+    standards = new[] { "IEEE 1547-2018", "IEC 61850", "OpenADR 3.0", "ISO 15118-20" },
     timestampUtc = DateTimeOffset.UtcNow
 }))
 .WithName("GetHealth");
@@ -77,6 +79,38 @@ app.MapPost("/api/v1/grid/n1-contingency", (ContingencyRequest? request, Conting
     return Results.Ok(result);
 })
 .WithName("AnalyzeN1Contingency");
+
+app.MapPost("/api/v1/grid/v2g-blackstart", (V2gBlackStartRequest? request, V2gBlackStartEngine engine) =>
+{
+    var req = request ?? new V2gBlackStartRequest();
+    if (req.ConnectedEvCount < GridConstants.MinEvChargerCount || req.ConnectedEvCount > GridConstants.MaxEvChargerCount)
+    {
+        return Results.BadRequest(new
+        {
+            error = $"ConnectedEvCount must be between {GridConstants.MinEvChargerCount} and {GridConstants.MaxEvChargerCount}."
+        });
+    }
+
+    if (req.CommuterSocFloorPct < GridConstants.MinCommuterSocFloorPct || req.CommuterSocFloorPct > 90.0)
+    {
+        return Results.BadRequest(new
+        {
+            error = $"CommuterSocFloorPct must be within [{GridConstants.MinCommuterSocFloorPct}%, 90%] to protect commuter departure mobility."
+        });
+    }
+
+    if (req.ChargerPowerKw <= 0 || req.DispatchDurationHours <= 0 || req.GridFormingBessMw <= 0 || req.CriticalLoadMw <= 0)
+    {
+        return Results.BadRequest(new
+        {
+            error = "ChargerPowerKw, DispatchDurationHours, GridFormingBessMw, and CriticalLoadMw must be strictly positive."
+        });
+    }
+
+    var result = engine.Simulate(req);
+    return Results.Ok(result);
+})
+.WithName("SimulateV2gBlackStart");
 
 app.Run();
 

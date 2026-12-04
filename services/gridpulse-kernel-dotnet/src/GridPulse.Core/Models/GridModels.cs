@@ -14,6 +14,16 @@ public static class GridConstants
     public const double GasCarbonIntensityTonnesPerMwh = 0.42;
     public const double BessDischargeEfficiency = 0.94;
     public const double BessChargeEfficiency = 0.94;
+    public const int MinEvChargerCount = 2000;
+    public const int MaxEvChargerCount = 50000;
+    public const double MinCommuterSocFloorPct = 60.0;
+    public const double V2gInverterEfficiency = 0.92;
+    public const double V2gRoundTripRechargeEfficiency = 0.85;
+    public const double V2gBatteryDegradationUsdPerMwh = 18.0;
+    public const double V2gOwnerRevenueShare = 0.78;
+    public const double MinBlackStartBessSocPct = 25.0;
+    public const double MaxSyncCheckPhaseErrorDeg = 5.0;
+    public const double MaxSafeTransformerInrushPu = 1.45;
 }
 
 public enum DisturbanceType
@@ -191,4 +201,105 @@ public sealed record Dispatch24hResult(
     double MaxSocReachedPct,
     double FinalSocPct,
     IReadOnlyList<HourlyDispatchPoint> Schedule
+);
+
+public enum BlackStartStageCode
+{
+    ISLANDING,
+    SOFT_START_ENERGIZATION,
+    FEEDER_SYNCHRONIZATION,
+    FULL_LOAD_PICKUP
+}
+
+public enum BlackStartStageStatus
+{
+    PASSED,
+    DEGRADED,
+    ABORTED
+}
+
+public enum BlackStartOverallStatus
+{
+    RESTORED_NOMINAL,
+    PARTIAL_ISLAND_HOLD,
+    BLACKSTART_ABORTED
+}
+
+public sealed record V2gBlackStartRequest(
+    int ConnectedEvCount = 18000,
+    double ChargerPowerKw = 11.0,
+    double AvgBatteryKwh = 75.0,
+    double FleetInitialSocPct = 78.0,
+    double CommuterSocFloorPct = 60.0,
+    double V2gParticipationPct = 72.0,
+    double DispatchDurationHours = 3.0,
+    double PeakTariffUsdPerMwh = 215.0,
+    double OffPeakChargeUsdPerMwh = 48.0,
+    double GridFormingBessMw = 280.0,
+    double GridFormingBessSocPct = 74.0,
+    double CriticalLoadMw = 180.0,
+    double FullMicrogridLoadMw = 620.0,
+    bool BlackStartFaultInjected = false
+);
+
+public sealed record V2gFleetDispatchSummary(
+    int ConnectedEvCount,
+    int EnrolledEvCount,
+    int Iso15118ActiveSessions,
+    double EnforcedSocFloorPct,
+    double FleetInitialSocPct,
+    double PostDispatchSocPct,
+    bool SocFloorGuardActive,
+    bool SocFloorViolated,
+    double InverterPowerCeilingMw,
+    double DispatchableV2gPowerMw,
+    double DispatchedEnergyMwh,
+    double NetArbitrageSpreadUsdPerMwh,
+    double TotalFleetDailyRevenueUsd,
+    double OwnerDailyPayoutUsd,
+    double OwnerMonthlyPayoutUsd,
+    double AggregatorDailyMarginUsd,
+    double Co2AvoidedTonnes
+);
+
+public sealed record BlackStartStageReport(
+    int StageIndex,
+    BlackStartStageCode Code,
+    string Name,
+    double StartSec,
+    double EndSec,
+    double TargetVoltagePu,
+    double AchievedVoltagePu,
+    double FrequencyHz,
+    double PhaseErrorDeg,
+    double PeakInrushPu,
+    double EnergizedLoadMw,
+    double GfmCapacityAvailableMw,
+    BlackStartStageStatus Status,
+    string InterlockSummary
+);
+
+public sealed record BlackStartTimelinePoint(
+    double TimeSec,
+    BlackStartStageCode StageCode,
+    double VoltagePu,
+    double FrequencyHz,
+    double RestoredLoadMw,
+    double BessGfmOutputMw,
+    double EvV2gSupportMw,
+    double InrushCurrentPu
+);
+
+public sealed record V2gBlackStartResult(
+    BlackStartOverallStatus RestorationStatus,
+    double TotalRestorationTimeSec,
+    double RestoredLoadPct,
+    double PeakTransformerInrushPu,
+    double MaxSyncPhaseErrorDeg,
+    bool SyncCheckPassed,
+    bool Ieee1547BlackStartCompliant,
+    V2gFleetDispatchSummary V2gFleet,
+    IReadOnlyList<BlackStartStageReport> Stages,
+    IReadOnlyList<BlackStartTimelinePoint> Timeline,
+    string ComplianceVerdict
 );

@@ -28,8 +28,10 @@ public sealed class GridApiIntegrationTests : IClassFixture<WebApplicationFactor
 
         var body = await response.Content.ReadAsStringAsync();
         Assert.Contains("healthy", body);
+        Assert.Contains("2.0.0", body);
         Assert.Contains("gridpulse-kernel-dotnet", body);
         Assert.Contains("IEEE 1547-2018", body);
+        Assert.Contains("ISO 15118-20", body);
     }
 
     [Fact]
@@ -84,5 +86,56 @@ public sealed class GridApiIntegrationTests : IClassFixture<WebApplicationFactor
         Assert.Equal(6, result.Lines.Count);
         Assert.True(result.WithoutBess.UflsTriggered);
         Assert.False(result.WithBess.UflsTriggered);
+    }
+
+    [Fact]
+    public async Task V2gBlackStartEndpoint_ReturnsNominal4StageRestorationAndEconomics()
+    {
+        var payload = new V2gBlackStartRequest(
+            ConnectedEvCount: 25000,
+            CommuterSocFloorPct: 62.0,
+            GridFormingBessMw: 280.0,
+            FullMicrogridLoadMw: 620.0
+        );
+
+        var response = await _client.PostAsJsonAsync("/api/v1/grid/v2g-blackstart", payload, _jsonOptions);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+
+        var result = await response.Content.ReadFromJsonAsync<V2gBlackStartResult>(_jsonOptions);
+        Assert.NotNull(result);
+        Assert.Equal(BlackStartOverallStatus.RESTORED_NOMINAL, result.RestorationStatus);
+        Assert.Equal(4, result.Stages.Count);
+        Assert.Equal(37, result.Timeline.Count);
+        Assert.True(result.V2gFleet.PostDispatchSocPct >= 62.0);
+        Assert.False(result.V2gFleet.SocFloorViolated);
+    }
+
+    [Fact]
+    public async Task V2gBlackStartEndpoint_RejectsCommuterSocFloorBelow60Percent()
+    {
+        var payload = new V2gBlackStartRequest(ConnectedEvCount: 15000, CommuterSocFloorPct: 45.0);
+        var response = await _client.PostAsJsonAsync("/api/v1/grid/v2g-blackstart", payload, _jsonOptions);
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task V2gBlackStartEndpoint_RejectsEvCountOutside2000To50000Range()
+    {
+        var payload = new V2gBlackStartRequest(ConnectedEvCount: 500);
+        var response = await _client.PostAsJsonAsync("/api/v1/grid/v2g-blackstart", payload, _jsonOptions);
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task V2gBlackStartEndpoint_FaultInjectedReturnsPartialIslandHold()
+    {
+        var payload = new V2gBlackStartRequest(ConnectedEvCount: 20000, BlackStartFaultInjected: true);
+        var response = await _client.PostAsJsonAsync("/api/v1/grid/v2g-blackstart", payload, _jsonOptions);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+
+        var result = await response.Content.ReadFromJsonAsync<V2gBlackStartResult>(_jsonOptions);
+        Assert.NotNull(result);
+        Assert.Equal(BlackStartOverallStatus.PARTIAL_ISLAND_HOLD, result.RestorationStatus);
+        Assert.False(result.SyncCheckPassed);
     }
 }

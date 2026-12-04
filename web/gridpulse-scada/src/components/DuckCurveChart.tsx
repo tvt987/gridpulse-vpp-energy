@@ -1,17 +1,21 @@
 import React, { useState } from 'react';
 import type { Dispatch24hRequest, Dispatch24hResult } from '../engines/gridEngine';
+import { TRANSLATIONS, type Locale } from '../i18n/translations';
 
 interface DuckCurveChartProps {
   request: Dispatch24hRequest;
   result: Dispatch24hResult;
+  locale: Locale;
   onChangeRequest: (next: Partial<Dispatch24hRequest>) => void;
 }
 
 export const DuckCurveChart: React.FC<DuckCurveChartProps> = ({
   request,
   result,
+  locale,
   onChangeRequest,
 }) => {
+  const t = TRANSLATIONS[locale];
   const [selectedHour, setSelectedHour] = useState<number>(18);
   const hours = result.schedule;
   const activeHour = hours[selectedHour] ?? hours[18];
@@ -58,22 +62,22 @@ export const DuckCurveChart: React.FC<DuckCurveChartProps> = ({
       {/* Financial & Carbon KPI Strip */}
       <div className="kpi-grid">
         <div className="kpi-card">
-          <span className="kpi-label">24H BESS ARBITRAGE PROFIT</span>
+          <span className="kpi-label">{t.duckProfitLabel}</span>
           <span className="kpi-value text-emerald">${result.totalDailyProfitUsd.toLocaleString('en-US', { maximumFractionDigits: 0 })}</span>
           <span className="kpi-sub">REV ${result.totalDischargeRevenueUsd.toLocaleString('en-US', { maximumFractionDigits: 0 })} / CHG ${result.totalChargeCostUsd.toLocaleString('en-US', { maximumFractionDigits: 0 })}</span>
         </div>
         <div className="kpi-card">
-          <span className="kpi-label">EVENING PEAK SHAVING</span>
+          <span className="kpi-label">{t.duckPeakShavingLabel}</span>
           <span className="kpi-value text-cyan">-{result.peakShavingMw.toFixed(1)} MW</span>
           <span className="kpi-sub">{result.peakNetLoadBeforeBessMw.toFixed(0)} MW -&gt; {result.peakNetLoadAfterBessMw.toFixed(0)} MW</span>
         </div>
         <div className="kpi-card">
-          <span className="kpi-label">GAS PEAKER CO2 AVOIDED</span>
+          <span className="kpi-label">{t.duckCo2Label}</span>
           <span className="kpi-value text-amber">{result.co2AvoidedTonnes.toFixed(1)} tCO2</span>
           <span className="kpi-sub">{result.gasPeakerDisplacedMwh.toFixed(0)} MWh OCGT DISPLACED</span>
         </div>
         <div className="kpi-card">
-          <span className="kpi-label">SOC GUARDRAIL BAND [10-95%]</span>
+          <span className="kpi-label">{t.duckSocBandLabel}</span>
           <span className="kpi-value">{result.minSocReachedPct.toFixed(0)}% - {result.maxSocReachedPct.toFixed(0)}%</span>
           <span className="kpi-sub">CYCLIC END SOC: {result.finalSocPct.toFixed(0)}% (INIT {request.initialSocPct.toFixed(0)}%)</span>
         </div>
@@ -81,14 +85,14 @@ export const DuckCurveChart: React.FC<DuckCurveChartProps> = ({
 
       <div className="workbench-grid">
         {/* Left: Duck Curve + SoC SVG Charts */}
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '14px', minWidth: 0 }}>
           <div className="panel">
             <div className="panel-header">
               <div>
-                <div className="panel-title">24-HOUR DUCK-CURVE NET LOAD, LMP &amp; BELLMAN DP BESS DISPATCH</div>
-                <div className="panel-subtitle">CLICK OR HOVER ANY HOUR TO INSPECT OPTIMAL CHARGE/DISCHARGE SCHEDULE</div>
+                <div className="panel-title">{t.duckChartTitle}</div>
+                <div className="panel-subtitle">{t.duckChartSubtitle}</div>
               </div>
-              <div className="mono" style={{ fontSize: '11px', color: '#8ea3b8' }}>
+              <div className="mono" style={{ fontSize: '11px', color: '#a6bacd' }}>
                 HR <span className="text-amber">{activeHour.label}</span> | LMP <span className="text-amber">${activeHour.lmpUsdPerMwh.toFixed(0)}/MWh</span> | BESS <span className="text-cyan">{activeHour.bessPowerMw >= 0 ? '+' : ''}{activeHour.bessPowerMw.toFixed(1)} MW</span>
               </div>
             </div>
@@ -196,20 +200,20 @@ export const DuckCurveChart: React.FC<DuckCurveChartProps> = ({
           {/* Secondary SoC Trajectory Chart */}
           <div className="panel">
             <div className="panel-header">
-              <div className="panel-title">BESS STATE-OF-CHARGE (SOC %) TRAJECTORY // STRICT [10%, 95%] BOUNDS</div>
-              <div className="panel-subtitle">BELLMAN DYNAMIC PROGRAMMING OPTIMAL CONTROL POLICY</div>
+              <div className="panel-title">{t.duckSocChartTitle}</div>
+              <div className="panel-subtitle">{t.duckSocChartSubtitle}</div>
             </div>
             <div className="panel-body" style={{ padding: '8px 12px' }}>
               <svg viewBox={`0 0 ${width} ${socH}`} style={{ width: '100%', height: 'auto', display: 'block', background: '#080d11', border: '1px solid #1f2e3d' }}>
                 <line x1={padL} y1={ySoc(95)} x2={padL + plotW} y2={ySoc(95)} stroke="#ef4444" strokeDasharray="4 4" strokeWidth="1" />
                 <line x1={padL} y1={ySoc(10)} x2={padL + plotW} y2={ySoc(10)} stroke="#ef4444" strokeDasharray="4 4" strokeWidth="1" />
                 <line x1={padL} y1={ySoc(50)} x2={padL + plotW} y2={ySoc(50)} stroke="#1e2d3b" strokeWidth="1" />
-                <text x={padL - 8} y={ySoc(95) + 3} textAnchor="end" fill="#ef4444" fontFamily="JetBrains Mono" fontSize="9">95%</text>
-                <text x={padL - 8} y={ySoc(50) + 3} textAnchor="end" fill="#647c92" fontFamily="JetBrains Mono" fontSize="9">50%</text>
-                <text x={padL - 8} y={ySoc(10) + 3} textAnchor="end" fill="#ef4444" fontFamily="JetBrains Mono" fontSize="9">10%</text>
+                <text x={padL - 8} y={ySoc(95) + 4} textAnchor="end" fill="#f87171" fontFamily="JetBrains Mono" fontSize="10">95%</text>
+                <text x={padL - 8} y={ySoc(50) + 4} textAnchor="end" fill="#94a3b8" fontFamily="JetBrains Mono" fontSize="10">50%</text>
+                <text x={padL - 8} y={ySoc(10) + 4} textAnchor="end" fill="#f87171" fontFamily="JetBrains Mono" fontSize="10">10%</text>
                 <path d={socPath} fill="none" stroke="#06b6d4" strokeWidth="2.2" />
                 <circle cx={xOf(activeHour.hour)} cy={ySoc(activeHour.bessSocPct)} r="4" fill="#06b6d4" stroke="#080d11" strokeWidth="1.5" />
-                <text x={width - 8} y={ySoc(activeHour.bessSocPct) + 3} textAnchor="end" fill="#67e8f9" fontFamily="JetBrains Mono" fontSize="10">
+                <text x={width - 8} y={ySoc(activeHour.bessSocPct) + 4} textAnchor="end" fill="#67e8f9" fontFamily="JetBrains Mono" fontSize="10.5">
                   {activeHour.bessSocPct.toFixed(0)}%
                 </text>
               </svg>
@@ -218,11 +222,11 @@ export const DuckCurveChart: React.FC<DuckCurveChartProps> = ({
         </div>
 
         {/* Right: Parameters + Selected Hour Inspector */}
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '14px', minWidth: 0 }}>
           <div className="panel">
             <div className="panel-header">
-              <div className="panel-title">ECONOMIC DISPATCH PARAMETERS</div>
-              <div className="panel-subtitle">REAL-TIME BELLMAN RE-SOLVE</div>
+              <div className="panel-title">{t.duckParamsTitle}</div>
+              <div className="panel-subtitle">{t.duckParamsSubtitle}</div>
             </div>
             <div className="panel-body control-stack">
               <div className="slider-row">
@@ -301,26 +305,28 @@ export const DuckCurveChart: React.FC<DuckCurveChartProps> = ({
           {/* Selected Hour Inspector Table */}
           <div className="panel">
             <div className="panel-header">
-              <div className="panel-title">HOUR {activeHour.label} DISPATCH TELEMETRY</div>
+              <div className="panel-title">{t.duckHourTitle} {activeHour.label}</div>
               <span className={`tag ${activeHour.bessPowerMw > 0 ? 'tag-cyan' : activeHour.bessPowerMw < 0 ? 'tag-ok' : 'tag-warn'}`}>
                 {activeHour.bessPowerMw > 0 ? 'DISCHARGING' : activeHour.bessPowerMw < 0 ? 'CHARGING' : 'IDLE'}
               </span>
             </div>
             <div className="panel-body" style={{ padding: 0 }}>
-              <table className="scada-table">
-                <tbody>
-                  <tr><td>GROSS LOAD (METRO + AI)</td><td style={{ textAlign: 'right' }}>{activeHour.grossLoadMw.toFixed(1)} MW</td></tr>
-                  <tr><td>SOLAR PV / OFFSHORE WIND</td><td style={{ textAlign: 'right' }}>{activeHour.solarMw.toFixed(1)} / {activeHour.windMw.toFixed(1)} MW</td></tr>
-                  <tr><td>NET LOAD BEFORE BESS</td><td style={{ textAlign: 'right' }}>{activeHour.netLoadBeforeBessMw.toFixed(1)} MW</td></tr>
-                  <tr><td>NET LOAD AFTER BESS</td><td style={{ textAlign: 'right' }} className="text-emerald">{activeHour.netLoadAfterBessMw.toFixed(1)} MW</td></tr>
-                  <tr><td>LOCATIONAL MARGINAL PRICE</td><td style={{ textAlign: 'right' }} className="text-amber">${activeHour.lmpUsdPerMwh.toFixed(2)} / MWh</td></tr>
-                  <tr><td>BESS SCHEDULED DISPATCH</td><td style={{ textAlign: 'right' }} className="text-cyan">{activeHour.bessPowerMw >= 0 ? '+' : ''}{activeHour.bessPowerMw.toFixed(1)} MW</td></tr>
-                  <tr><td>END-OF-HOUR BESS SOC</td><td style={{ textAlign: 'right' }}>{activeHour.bessSocPct.toFixed(1)}%</td></tr>
-                  <tr><td>GAS PEAKER RESIDUAL</td><td style={{ textAlign: 'right' }}>{activeHour.gasPeakerMw.toFixed(1)} MW</td></tr>
-                  <tr><td>HOURLY CASHFLOW</td><td style={{ textAlign: 'right' }} className={activeHour.hourlyRevenueUsd >= 0 ? 'text-emerald' : 'text-amber'}>${activeHour.hourlyRevenueUsd.toLocaleString('en-US', { minimumFractionDigits: 2 })}</td></tr>
-                  <tr><td>CO2 AVOIDED (OCGT)</td><td style={{ textAlign: 'right' }}>{activeHour.co2AvoidedTonnes.toFixed(2)} tCO2</td></tr>
-                </tbody>
-              </table>
+              <div className="table-scroll-wrap">
+                <table className="scada-table">
+                  <tbody>
+                    <tr><td>GROSS LOAD (METRO + AI)</td><td style={{ textAlign: 'right' }}>{activeHour.grossLoadMw.toFixed(1)} MW</td></tr>
+                    <tr><td>SOLAR PV / OFFSHORE WIND</td><td style={{ textAlign: 'right' }}>{activeHour.solarMw.toFixed(1)} / {activeHour.windMw.toFixed(1)} MW</td></tr>
+                    <tr><td>NET LOAD BEFORE BESS</td><td style={{ textAlign: 'right' }}>{activeHour.netLoadBeforeBessMw.toFixed(1)} MW</td></tr>
+                    <tr><td>NET LOAD AFTER BESS</td><td style={{ textAlign: 'right' }} className="text-emerald">{activeHour.netLoadAfterBessMw.toFixed(1)} MW</td></tr>
+                    <tr><td>LOCATIONAL MARGINAL PRICE</td><td style={{ textAlign: 'right' }} className="text-amber">${activeHour.lmpUsdPerMwh.toFixed(2)} / MWh</td></tr>
+                    <tr><td>BESS SCHEDULED DISPATCH</td><td style={{ textAlign: 'right' }} className="text-cyan">{activeHour.bessPowerMw >= 0 ? '+' : ''}{activeHour.bessPowerMw.toFixed(1)} MW</td></tr>
+                    <tr><td>END-OF-HOUR BESS SOC</td><td style={{ textAlign: 'right' }}>{activeHour.bessSocPct.toFixed(1)}%</td></tr>
+                    <tr><td>GAS PEAKER RESIDUAL</td><td style={{ textAlign: 'right' }}>{activeHour.gasPeakerMw.toFixed(1)} MW</td></tr>
+                    <tr><td>HOURLY CASHFLOW</td><td style={{ textAlign: 'right' }} className={activeHour.hourlyRevenueUsd >= 0 ? 'text-emerald' : 'text-amber'}>${activeHour.hourlyRevenueUsd.toLocaleString('en-US', { minimumFractionDigits: 2 })}</td></tr>
+                    <tr><td>CO2 AVOIDED (OCGT)</td><td style={{ textAlign: 'right' }}>{activeHour.co2AvoidedTonnes.toFixed(2)} tCO2</td></tr>
+                  </tbody>
+                </table>
+              </div>
             </div>
           </div>
         </div>

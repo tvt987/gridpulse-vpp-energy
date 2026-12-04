@@ -1,23 +1,27 @@
 import React, { useMemo, useState } from 'react';
 import { GRID_CONSTANTS, type SwingSimulationResult } from '../engines/gridEngine';
+import { TRANSLATIONS, type Locale } from '../i18n/translations';
 
 interface FrequencyOscilloscopeProps {
   simulation: SwingSimulationResult;
   comparisonWithoutBess?: SwingSimulationResult | null;
+  locale: Locale;
 }
 
 export const FrequencyOscilloscope: React.FC<FrequencyOscilloscopeProps> = ({
   simulation,
   comparisonWithoutBess,
+  locale,
 }) => {
+  const t = TRANSLATIONS[locale];
   const [hoverIdx, setHoverIdx] = useState<number | null>(null);
 
   const width = 760;
-  const height = 248;
-  const padL = 54;
-  const padR = 54;
-  const padT = 18;
-  const padB = 30;
+  const height = 258;
+  const padL = 56;
+  const padR = 58;
+  const padT = 22;
+  const padB = 32;
   const plotW = width - padL - padR;
   const plotH = height - padT - padB;
 
@@ -78,11 +82,11 @@ export const FrequencyOscilloscope: React.FC<FrequencyOscilloscopeProps> = ({
     <div className="panel">
       <div className="panel-header">
         <div>
-          <div className="panel-title">50.00 HZ SWING-EQUATION FREQUENCY OSCILLOSCOPE</div>
-          <div className="panel-subtitle">2H · df/dt = f0 · (Pm - Pe) / S_base - D · delta_f · UFLS &lt; 49.20 HZ · OVER-FREQ &gt; 50.80 HZ</div>
+          <div className="panel-title">{t.oscTitle}</div>
+          <div className="panel-subtitle">{t.oscSubtitle}</div>
         </div>
         {activePoint && (
-          <div className="mono" style={{ fontSize: '11px', color: '#8ea3b8' }}>
+          <div className="mono" style={{ fontSize: '11px', color: '#a6bacd' }}>
             t={activePoint.timeSec.toFixed(1)}s | f=<span style={{ color: traceColor, fontWeight: 700 }}>{activePoint.frequencyHz.toFixed(3)} Hz</span> | BESS=<span className="text-cyan">{activePoint.bessOutputMw >= 0 ? '+' : ''}{activePoint.bessOutputMw.toFixed(1)} MW</span> | RoCoF={activePoint.rocofHzPerSec.toFixed(3)} Hz/s
           </div>
         )}
@@ -134,11 +138,11 @@ export const FrequencyOscilloscope: React.FC<FrequencyOscilloscopeProps> = ({
                 />
                 <text
                   x={padL - 8}
-                  y={y + 3}
+                  y={y + 4}
                   textAnchor="end"
-                  fill={isTrip ? '#ef4444' : '#738ca3'}
+                  fill={isTrip ? '#f87171' : '#94a3b8'}
                   fontFamily="JetBrains Mono"
-                  fontSize="9.5"
+                  fontSize="10.5"
                 >
                   {tick.toFixed(1)}
                 </text>
@@ -156,9 +160,9 @@ export const FrequencyOscilloscope: React.FC<FrequencyOscilloscopeProps> = ({
                   x={x}
                   y={height - 10}
                   textAnchor="middle"
-                  fill="#647c92"
+                  fill="#94a3b8"
                   fontFamily="JetBrains Mono"
-                  fontSize="9.5"
+                  fontSize="10.5"
                 >
                   {sec}s
                 </text>
@@ -166,25 +170,34 @@ export const FrequencyOscilloscope: React.FC<FrequencyOscilloscopeProps> = ({
             );
           })}
 
-          {/* Threshold Annotations */}
-          <text x={padL + 6} y={yOver - 4} fill="#ef4444" fontFamily="JetBrains Mono" fontSize="9">
-            OVER-FREQ TRIP (50.80 HZ)
-          </text>
-          <text x={padL + 6} y={yUfls + 11} fill="#ef4444" fontFamily="JetBrains Mono" fontSize="9">
-            UFLS BLACKOUT TRIP (49.20 HZ)
-          </text>
-          <text x={padL + plotW - 4} y={yNom - 4} textAnchor="end" fill="#647c92" fontFamily="JetBrains Mono" fontSize="9">
-            NOMINAL 50.00 HZ
-          </text>
+          {/* Threshold Annotations with non-colliding dark pill backdrops */}
+          <g>
+            <rect x={padL + 10} y={Math.max(padT + 2, yOver - 16)} width="166" height="14" rx="2" fill="rgba(8, 13, 17, 0.88)" />
+            <text x={padL + 15} y={Math.max(padT + 12, yOver - 6)} fill="#f87171" fontFamily="JetBrains Mono" fontSize="9.5" fontWeight="600">
+              {t.oscOverFreqLabel}
+            </text>
+          </g>
+          <g>
+            <rect x={padL + plotW - 190} y={yUfls + 4} width="182" height="14" rx="2" fill="rgba(8, 13, 17, 0.88)" />
+            <text x={padL + plotW - 12} y={yUfls + 14} textAnchor="end" fill="#f87171" fontFamily="JetBrains Mono" fontSize="9.5" fontWeight="600">
+              {t.oscUflsLabel}
+            </text>
+          </g>
+          <g>
+            <rect x={padL + plotW - 128} y={yNom - 16} width="120" height="14" rx="2" fill="rgba(8, 13, 17, 0.85)" />
+            <text x={padL + plotW - 12} y={yNom - 6} textAnchor="end" fill="#94a3b8" fontFamily="JetBrains Mono" fontSize="9.5">
+              {t.oscNominalLabel}
+            </text>
+          </g>
 
           {/* Right Axis Label: BESS MW */}
-          <text x={width - 8} y={padT + 10} textAnchor="end" fill="#06b6d4" fontFamily="JetBrains Mono" fontSize="9">
+          <text x={width - 6} y={padT + 11} textAnchor="end" fill="#22d3ee" fontFamily="JetBrains Mono" fontSize="10">
             +300MW
           </text>
-          <text x={width - 8} y={padT + plotH / 2 + 3} textAnchor="end" fill="#06b6d4" fontFamily="JetBrains Mono" fontSize="9">
+          <text x={width - 6} y={padT + plotH / 2 + 4} textAnchor="end" fill="#22d3ee" fontFamily="JetBrains Mono" fontSize="10">
             0 MW
           </text>
-          <text x={width - 8} y={padT + plotH - 4} textAnchor="end" fill="#06b6d4" fontFamily="JetBrains Mono" fontSize="9">
+          <text x={width - 6} y={padT + plotH - 3} textAnchor="end" fill="#22d3ee" fontFamily="JetBrains Mono" fontSize="10">
             -300MW
           </text>
 
@@ -231,10 +244,10 @@ export const FrequencyOscilloscope: React.FC<FrequencyOscilloscopeProps> = ({
           )}
         </svg>
 
-        <div className="mono" style={{ display: 'flex', flexWrap: 'wrap', gap: '16px', marginTop: '8px', fontSize: '10px', color: '#8ea3b8' }}>
-          <span><span style={{ color: traceColor }}>━━</span> ACTIVE GRID FREQUENCY (HZ)</span>
-          <span><span style={{ color: '#06b6d4' }}>━━</span> BESS SYNTHETIC INERTIA / FCR (MW)</span>
-          {ghostPath && <span><span style={{ color: '#ef4444' }}>┅┅</span> UNPROTECTED BASELINE (NO BESS)</span>}
+        <div className="mono" style={{ display: 'flex', flexWrap: 'wrap', gap: '16px', marginTop: '8px', fontSize: '10px', color: '#a6bacd' }}>
+          <span><span style={{ color: traceColor }}>━━</span> {t.oscLegendFreq}</span>
+          <span><span style={{ color: '#06b6d4' }}>━━</span> {t.oscLegendBess}</span>
+          {ghostPath && <span><span style={{ color: '#ef4444' }}>┅┅</span> {t.oscLegendGhost}</span>}
         </div>
       </div>
     </div>

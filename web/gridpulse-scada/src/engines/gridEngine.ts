@@ -11,6 +11,16 @@ export const GRID_CONSTANTS = {
   GAS_CARBON_INTENSITY_TONNES_PER_MWH: 0.42,
   BESS_DISCHARGE_EFFICIENCY: 0.94,
   BESS_CHARGE_EFFICIENCY: 0.94,
+  MIN_EV_CHARGER_COUNT: 2000,
+  MAX_EV_CHARGER_COUNT: 50000,
+  MIN_COMMUTER_SOC_FLOOR_PCT: 60.0,
+  V2G_INVERTER_EFFICIENCY: 0.92,
+  V2G_ROUND_TRIP_RECHARGE_EFFICIENCY: 0.85,
+  V2G_BATTERY_DEGRADATION_USD_PER_MWH: 18.0,
+  V2G_OWNER_REVENUE_SHARE: 0.78,
+  MIN_BLACKSTART_BESS_SOC_PCT: 25.0,
+  MAX_SYNC_CHECK_PHASE_ERROR_DEG: 5.0,
+  MAX_SAFE_TRANSFORMER_INRUSH_PU: 1.45,
 } as const;
 
 export type DisturbanceType =
@@ -1039,5 +1049,577 @@ export function buildOpenAdr3Payload(
         { type: 'SOC_TARGET_PCT', values: [h.bessSocPct] },
       ],
     })),
+  };
+}
+
+export type BlackStartStageCode =
+  | 'ISLANDING'
+  | 'SOFT_START_ENERGIZATION'
+  | 'FEEDER_SYNCHRONIZATION'
+  | 'FULL_LOAD_PICKUP';
+
+export type BlackStartStageStatus = 'PASSED' | 'DEGRADED' | 'ABORTED';
+
+export type BlackStartOverallStatus =
+  | 'RESTORED_NOMINAL'
+  | 'PARTIAL_ISLAND_HOLD'
+  | 'BLACKSTART_ABORTED';
+
+export interface V2gBlackStartRequest {
+  connectedEvCount: number;
+  chargerPowerKw: number;
+  avgBatteryKwh: number;
+  fleetInitialSocPct: number;
+  commuterSocFloorPct: number;
+  v2gParticipationPct: number;
+  dispatchDurationHours: number;
+  peakTariffUsdPerMwh: number;
+  offPeakChargeUsdPerMwh: number;
+  gridFormingBessMw: number;
+  gridFormingBessSocPct: number;
+  criticalLoadMw: number;
+  fullMicrogridLoadMw: number;
+  blackStartFaultInjected: boolean;
+}
+
+export interface V2gFleetDispatchSummary {
+  connectedEvCount: number;
+  enrolledEvCount: number;
+  iso15118ActiveSessions: number;
+  enforcedSocFloorPct: number;
+  fleetInitialSocPct: number;
+  postDispatchSocPct: number;
+  socFloorGuardActive: boolean;
+  socFloorViolated: boolean;
+  inverterPowerCeilingMw: number;
+  dispatchableV2gPowerMw: number;
+  dispatchedEnergyMwh: number;
+  netArbitrageSpreadUsdPerMwh: number;
+  totalFleetDailyRevenueUsd: number;
+  ownerDailyPayoutUsd: number;
+  ownerMonthlyPayoutUsd: number;
+  aggregatorDailyMarginUsd: number;
+  co2AvoidedTonnes: number;
+}
+
+export interface BlackStartStageReport {
+  stageIndex: number;
+  code: BlackStartStageCode;
+  name: string;
+  startSec: number;
+  endSec: number;
+  targetVoltagePu: number;
+  achievedVoltagePu: number;
+  frequencyHz: number;
+  phaseErrorDeg: number;
+  peakInrushPu: number;
+  energizedLoadMw: number;
+  gfmCapacityAvailableMw: number;
+  status: BlackStartStageStatus;
+  interlockSummary: string;
+}
+
+export interface BlackStartTimelinePoint {
+  timeSec: number;
+  stageCode: BlackStartStageCode;
+  voltagePu: number;
+  frequencyHz: number;
+  restoredLoadMw: number;
+  bessGfmOutputMw: number;
+  evV2gSupportMw: number;
+  inrushCurrentPu: number;
+}
+
+export interface V2gBlackStartResult {
+  restorationStatus: BlackStartOverallStatus;
+  totalRestorationTimeSec: number;
+  restoredLoadPct: number;
+  peakTransformerInrushPu: number;
+  maxSyncPhaseErrorDeg: number;
+  syncCheckPassed: boolean;
+  ieee1547BlackStartCompliant: boolean;
+  v2gFleet: V2gFleetDispatchSummary;
+  stages: BlackStartStageReport[];
+  timeline: BlackStartTimelinePoint[];
+  complianceVerdict: string;
+}
+
+export interface V2gBlackStartPreset {
+  id: string;
+  code: string;
+  labelEn: string;
+  labelVi: string;
+  request: Partial<V2gBlackStartRequest>;
+}
+
+export const DEFAULT_V2G_BLACKSTART_REQUEST: V2gBlackStartRequest = {
+  connectedEvCount: 18000,
+  chargerPowerKw: 11.0,
+  avgBatteryKwh: 75.0,
+  fleetInitialSocPct: 78.0,
+  commuterSocFloorPct: 60.0,
+  v2gParticipationPct: 72.0,
+  dispatchDurationHours: 3.0,
+  peakTariffUsdPerMwh: 215.0,
+  offPeakChargeUsdPerMwh: 48.0,
+  gridFormingBessMw: 280.0,
+  gridFormingBessSocPct: 74.0,
+  criticalLoadMw: 180.0,
+  fullMicrogridLoadMw: 620.0,
+  blackStartFaultInjected: false,
+};
+
+export const V2G_BLACKSTART_PRESETS: V2gBlackStartPreset[] = [
+  {
+    id: 'NOMINAL_18K',
+    code: 'BS-01',
+    labelEn: '18K EV FLEET · FULL 4-STAGE RESTORE',
+    labelVi: '18K XE EV · KHÔI PHỤC ĐỦ 4 GIAI ĐOẠN',
+    request: {
+      connectedEvCount: 18000,
+      chargerPowerKw: 11.0,
+      fleetInitialSocPct: 78.0,
+      commuterSocFloorPct: 60.0,
+      gridFormingBessMw: 280.0,
+      gridFormingBessSocPct: 74.0,
+      criticalLoadMw: 180.0,
+      fullMicrogridLoadMw: 620.0,
+      blackStartFaultInjected: false,
+    },
+  },
+  {
+    id: 'MEGA_50K_V2G',
+    code: 'BS-02',
+    labelEn: '50K EV MEGA-FLEET · PEAK SHAVING MAX',
+    labelVi: '50K XE EV · CẮT ĐỈNH TẢI TỐI ĐA',
+    request: {
+      connectedEvCount: 50000,
+      chargerPowerKw: 15.0,
+      fleetInitialSocPct: 84.0,
+      commuterSocFloorPct: 65.0,
+      v2gParticipationPct: 80.0,
+      peakTariffUsdPerMwh: 285.0,
+      gridFormingBessMw: 320.0,
+      gridFormingBessSocPct: 80.0,
+      criticalLoadMw: 200.0,
+      fullMicrogridLoadMw: 780.0,
+      blackStartFaultInjected: false,
+    },
+  },
+  {
+    id: 'SYNC_FAULT_HOLD',
+    code: 'BS-03',
+    labelEn: 'STAGE-3 25-SYNC PHASE FAULT (ISLAND HOLD)',
+    labelVi: 'LỖI ĐỒNG BỘ PHA 25-SYNC (GIỮ ĐẢO TẢI)',
+    request: {
+      connectedEvCount: 22000,
+      chargerPowerKw: 11.0,
+      fleetInitialSocPct: 76.0,
+      commuterSocFloorPct: 60.0,
+      gridFormingBessMw: 280.0,
+      gridFormingBessSocPct: 74.0,
+      criticalLoadMw: 180.0,
+      fullMicrogridLoadMw: 620.0,
+      blackStartFaultInjected: true,
+    },
+  },
+  {
+    id: 'LOW_BESS_ABORT',
+    code: 'BS-04',
+    labelEn: 'LOW GFM BESS SOC (18% · STAGE-2 ABORT)',
+    labelVi: 'PIN BESS THẤP (18% · NGẮT KHỞI ĐỘNG ĐEN)',
+    request: {
+      connectedEvCount: 14000,
+      chargerPowerKw: 11.0,
+      fleetInitialSocPct: 68.0,
+      commuterSocFloorPct: 60.0,
+      gridFormingBessMw: 280.0,
+      gridFormingBessSocPct: 18.0,
+      criticalLoadMw: 180.0,
+      fullMicrogridLoadMw: 620.0,
+      blackStartFaultInjected: false,
+    },
+  },
+];
+
+const AUXILIARY_DER_POST_SYNC_MW = 340.0;
+const PEAK_WEEKDAYS_PER_MONTH = 22.0;
+
+export function simulateV2gAndBlackStart(
+  partial?: Partial<V2gBlackStartRequest>
+): V2gBlackStartResult {
+  const req: V2gBlackStartRequest = { ...DEFAULT_V2G_BLACKSTART_REQUEST, ...partial };
+
+  const connectedEvs = Math.round(
+    clamp(req.connectedEvCount, GRID_CONSTANTS.MIN_EV_CHARGER_COUNT, GRID_CONSTANTS.MAX_EV_CHARGER_COUNT)
+  );
+  const chargerKw = clamp(req.chargerPowerKw, 3.7, 50.0);
+  const avgBatteryKwh = clamp(req.avgBatteryKwh, 30.0, 150.0);
+  const initialSoc = clamp(req.fleetInitialSocPct, 20.0, 95.0);
+  const enforcedFloor = clamp(req.commuterSocFloorPct, GRID_CONSTANTS.MIN_COMMUTER_SOC_FLOOR_PCT, 90.0);
+  const participationPct = clamp(req.v2gParticipationPct, 10.0, 100.0);
+  const durationHours = clamp(req.dispatchDurationHours, 0.5, 6.0);
+  const peakTariff = clamp(req.peakTariffUsdPerMwh, 40.0, 600.0);
+  const offPeakTariff = clamp(req.offPeakChargeUsdPerMwh, 5.0, 200.0);
+
+  const gfmBessMw = clamp(req.gridFormingBessMw, 40.0, 500.0);
+  const gfmBessSoc = clamp(req.gridFormingBessSocPct, 10.0, 95.0);
+  const criticalLoadMw = clamp(req.criticalLoadMw, 40.0, 450.0);
+  const fullLoadMw = clamp(Math.max(req.fullMicrogridLoadMw, criticalLoadMw), 100.0, 1100.0);
+
+  // Part A: ISO 15118-20 EV V2G Fleet Aggregation
+  const enrolledEvs = Math.round(connectedEvs * (participationPct / 100.0));
+  const isoSessions = Math.round(enrolledEvs * 0.96);
+  const usableSocHeadroomPct = Math.max(0.0, initialSoc - enforcedFloor);
+  const fleetBatteryMwh = (enrolledEvs * avgBatteryKwh) / 1000.0;
+
+  const inverterCeilingMw = (enrolledEvs * chargerKw * GRID_CONSTANTS.V2G_INVERTER_EFFICIENCY) / 1000.0;
+  const maxUsableEnergyMwh =
+    fleetBatteryMwh * (usableSocHeadroomPct / 100.0) * GRID_CONSTANTS.V2G_INVERTER_EFFICIENCY;
+  const energyLimitedMw = maxUsableEnergyMwh / durationHours;
+
+  const dispatchablePowerMw = Math.min(inverterCeilingMw, energyLimitedMw);
+  const dispatchedEnergyMwh = dispatchablePowerMw * durationHours;
+
+  const socDrawPct =
+    fleetBatteryMwh > 1e-6
+      ? (dispatchedEnergyMwh / GRID_CONSTANTS.V2G_INVERTER_EFFICIENCY / fleetBatteryMwh) * 100.0
+      : 0.0;
+
+  const postDispatchSoc =
+    usableSocHeadroomPct <= 1e-6 ? initialSoc : Math.max(enforcedFloor, initialSoc - socDrawPct);
+
+  const socFloorGuardActive = usableSocHeadroomPct <= 1e-6 || energyLimitedMw < inverterCeilingMw - 1e-6;
+  const socFloorViolated = dispatchedEnergyMwh > 1e-6 && postDispatchSoc < enforcedFloor - 1e-4;
+
+  const netSpread = Math.max(
+    0.0,
+    peakTariff -
+      offPeakTariff / GRID_CONSTANTS.V2G_ROUND_TRIP_RECHARGE_EFFICIENCY -
+      GRID_CONSTANTS.V2G_BATTERY_DEGRADATION_USD_PER_MWH
+  );
+  const totalDailyRevenue = dispatchedEnergyMwh * netSpread;
+  const ownerDailyPayout =
+    enrolledEvs > 0 ? (totalDailyRevenue * GRID_CONSTANTS.V2G_OWNER_REVENUE_SHARE) / enrolledEvs : 0.0;
+  const ownerMonthlyPayout = ownerDailyPayout * PEAK_WEEKDAYS_PER_MONTH;
+  const aggregatorDailyMargin = totalDailyRevenue * (1.0 - GRID_CONSTANTS.V2G_OWNER_REVENUE_SHARE);
+  const co2AvoidedTonnes = dispatchedEnergyMwh * GRID_CONSTANTS.GAS_CARBON_INTENSITY_TONNES_PER_MWH;
+
+  const v2gFleet: V2gFleetDispatchSummary = {
+    connectedEvCount: connectedEvs,
+    enrolledEvCount: enrolledEvs,
+    iso15118ActiveSessions: isoSessions,
+    enforcedSocFloorPct: roundN(enforcedFloor, 1),
+    fleetInitialSocPct: roundN(initialSoc, 1),
+    postDispatchSocPct: roundN(postDispatchSoc, 2),
+    socFloorGuardActive,
+    socFloorViolated,
+    inverterPowerCeilingMw: roundN(inverterCeilingMw, 2),
+    dispatchableV2gPowerMw: roundN(dispatchablePowerMw, 2),
+    dispatchedEnergyMwh: roundN(dispatchedEnergyMwh, 2),
+    netArbitrageSpreadUsdPerMwh: roundN(netSpread, 2),
+    totalFleetDailyRevenueUsd: roundN(totalDailyRevenue, 2),
+    ownerDailyPayoutUsd: roundN(ownerDailyPayout, 2),
+    ownerMonthlyPayoutUsd: roundN(ownerMonthlyPayout, 2),
+    aggregatorDailyMarginUsd: roundN(aggregatorDailyMargin, 2),
+    co2AvoidedTonnes: roundN(co2AvoidedTonnes, 2),
+  };
+
+  // Part B: 4-Stage Grid-Forming Inverter Black-Start Sequence
+  const stages: BlackStartStageReport[] = [];
+
+  stages.push({
+    stageIndex: 1,
+    code: 'ISLANDING',
+    name: 'Tie-Line Isolation & Dead-Bus Verification',
+    startSec: 0.0,
+    endSec: 15.0,
+    targetVoltagePu: 0.0,
+    achievedVoltagePu: 0.0,
+    frequencyHz: 0.0,
+    phaseErrorDeg: 0.0,
+    peakInrushPu: 0.0,
+    energizedLoadMw: 0.0,
+    gfmCapacityAvailableMw: roundN(gfmBessMw, 1),
+    status: 'PASSED',
+    interlockSummary: '52-L1 tie-line OPEN; dead-bus confirmed (<0.02 pu); GFM VSM oscillator armed.',
+  });
+
+  const hasBlackStartSoc = gfmBessSoc >= GRID_CONSTANTS.MIN_BLACKSTART_BESS_SOC_PCT;
+  const hasCriticalHeadroom = gfmBessMw >= criticalLoadMw * 1.1;
+  const stage2Passed = hasBlackStartSoc && hasCriticalHeadroom;
+  const stage2Inrush = roundN(1.16 + (criticalLoadMw / Math.max(1.0, gfmBessMw)) * 0.24, 3);
+
+  stages.push({
+    stageIndex: 2,
+    code: 'SOFT_START_ENERGIZATION',
+    name: 'GFM Soft-Start Ramp & Critical Bus Pick-Up',
+    startSec: 15.0,
+    endSec: 45.0,
+    targetVoltagePu: 1.0,
+    achievedVoltagePu: stage2Passed ? 0.996 : 0.34,
+    frequencyHz: stage2Passed ? 50.0 : 48.1,
+    phaseErrorDeg: stage2Passed ? 0.4 : 12.5,
+    peakInrushPu: stage2Passed ? stage2Inrush : roundN(Math.max(1.75, stage2Inrush), 3),
+    energizedLoadMw: stage2Passed ? roundN(criticalLoadMw, 1) : 0.0,
+    gfmCapacityAvailableMw: roundN(gfmBessMw, 1),
+    status: stage2Passed ? 'PASSED' : 'ABORTED',
+    interlockSummary: stage2Passed
+      ? `Closed-loop V/f soft ramp locked 50.00 Hz; inrush ${stage2Inrush.toFixed(2)} pu (<1.45 pu); critical ${criticalLoadMw.toFixed(0)} MW energized.`
+      : !hasBlackStartSoc
+        ? `ABORTED: GFM BESS SoC ${gfmBessSoc.toFixed(1)}% below 25.0% black-start reserve threshold.`
+        : `ABORTED: GFM BESS ${gfmBessMw.toFixed(0)} MW lacks 10% inrush margin for ${criticalLoadMw.toFixed(0)} MW critical load.`,
+  });
+
+  const syncPoolMw = gfmBessMw + dispatchablePowerMw;
+  const nominalPhaseErr = roundN(1.25 + (criticalLoadMw / Math.max(120.0, syncPoolMw)) * 2.1, 2);
+  const stage3PhaseErr = !stage2Passed ? 18.0 : req.blackStartFaultInjected ? 8.4 : nominalPhaseErr;
+  const stage3Inrush = !stage2Passed
+    ? 0.0
+    : req.blackStartFaultInjected
+      ? 1.82
+      : roundN(1.12 + (dispatchablePowerMw / Math.max(200.0, syncPoolMw)) * 0.16, 3);
+
+  const syncCheckPassed =
+    stage2Passed && !req.blackStartFaultInjected && stage3PhaseErr <= GRID_CONSTANTS.MAX_SYNC_CHECK_PHASE_ERROR_DEG;
+  const stage3Status: BlackStartStageStatus = !stage2Passed
+    ? 'ABORTED'
+    : syncCheckPassed
+      ? 'PASSED'
+      : 'DEGRADED';
+
+  const stage3LoadMw = !stage2Passed
+    ? 0.0
+    : syncCheckPassed
+      ? roundN(Math.min(fullLoadMw, criticalLoadMw + Math.min(160.0, (fullLoadMw - criticalLoadMw) * 0.45)), 1)
+      : roundN(criticalLoadMw, 1);
+
+  stages.push({
+    stageIndex: 3,
+    code: 'FEEDER_SYNCHRONIZATION',
+    name: '25-SYNC Feeder & ISO 15118-20 EV V2G Synchronization',
+    startSec: 45.0,
+    endSec: 105.0,
+    targetVoltagePu: 1.0,
+    achievedVoltagePu: !stage2Passed ? 0.0 : syncCheckPassed ? 0.994 : 0.962,
+    frequencyHz: !stage2Passed ? 0.0 : syncCheckPassed ? 49.98 : 49.76,
+    phaseErrorDeg: stage3PhaseErr,
+    peakInrushPu: stage3Inrush,
+    energizedLoadMw: stage3LoadMw,
+    gfmCapacityAvailableMw: roundN(gfmBessMw + dispatchablePowerMw + (syncCheckPassed ? AUXILIARY_DER_POST_SYNC_MW : 0.0), 1),
+    status: stage3Status,
+    interlockSummary: !stage2Passed
+      ? 'LOCKED OUT: Stage 2 energization aborted; feeder sync relay 25-SYNC held open.'
+      : syncCheckPassed
+        ? `25-SYNC closed at dTheta=${stage3PhaseErr.toFixed(2)} deg (<=5.0 deg); ${isoSessions.toLocaleString('en-US')} EV V2G chargers (+${dispatchablePowerMw.toFixed(1)} MW) synchronized.`
+        : `SYNC BLOCKED: Fault injected dTheta=${stage3PhaseErr.toFixed(2)} deg (>5.0 deg) & inrush ${stage3Inrush.toFixed(2)} pu; island holding critical bus.`,
+  });
+
+  const totalSyncCapacityMw = gfmBessMw + dispatchablePowerMw + AUXILIARY_DER_POST_SYNC_MW;
+  const hasFullReserve = totalSyncCapacityMw >= fullLoadMw * 1.05;
+  const stage4Passed = syncCheckPassed && hasFullReserve;
+  const stage4Status: BlackStartStageStatus =
+    !stage2Passed || !syncCheckPassed ? 'ABORTED' : stage4Passed ? 'PASSED' : 'DEGRADED';
+
+  const stage4LoadMw = !stage2Passed
+    ? 0.0
+    : !syncCheckPassed
+      ? roundN(criticalLoadMw, 1)
+      : stage4Passed
+        ? roundN(fullLoadMw, 1)
+        : roundN(Math.min(fullLoadMw, totalSyncCapacityMw * 0.95), 1);
+
+  stages.push({
+    stageIndex: 4,
+    code: 'FULL_LOAD_PICKUP',
+    name: 'Staged Cold-Load Pick-Up & AI Campus Reconnection',
+    startSec: 105.0,
+    endSec: 180.0,
+    targetVoltagePu: 1.0,
+    achievedVoltagePu: !stage2Passed ? 0.0 : stage4Passed ? 0.995 : 0.955,
+    frequencyHz: !stage2Passed ? 0.0 : stage4Passed ? 50.0 : 49.84,
+    phaseErrorDeg: stage4Passed ? 0.6 : stage3PhaseErr,
+    peakInrushPu: stage4Passed ? 1.21 : stage3Inrush,
+    energizedLoadMw: stage4LoadMw,
+    gfmCapacityAvailableMw: roundN(totalSyncCapacityMw, 1),
+    status: stage4Status,
+    interlockSummary: !stage2Passed
+      ? 'ABORTED: Dead-bus island; dispatch mobile black-start unit or recharge BESS.'
+      : !syncCheckPassed
+        ? 'DEFERRED: Holding critical load island pending feeder sync fault clearance.'
+        : stage4Passed
+          ? `100% microgrid restored (${fullLoadMw.toFixed(0)} MW) with ${(totalSyncCapacityMw - fullLoadMw).toFixed(0)} MW spinning/V2G reserve.`
+          : `PARTIAL PICK-UP: Restored ${stage4LoadMw.toFixed(0)}/${fullLoadMw.toFixed(0)} MW; increase EV V2G fleet or GFM BESS for 5% reserve margin.`,
+  });
+
+  // Deterministic 37-point timeline (0..180s step 5s)
+  const timeline: BlackStartTimelinePoint[] = [];
+  for (let t = 0; t <= 180; t += 5) {
+    const code: BlackStartStageCode =
+      t < 15
+        ? 'ISLANDING'
+        : t < 45
+          ? 'SOFT_START_ENERGIZATION'
+          : t < 105
+            ? 'FEEDER_SYNCHRONIZATION'
+            : 'FULL_LOAD_PICKUP';
+
+    let vPu = 0.0;
+    let fHz = 0.0;
+    let loadMw = 0.0;
+    let bessOut = 0.0;
+    let v2gOut = 0.0;
+    let inrushPu = 0.0;
+
+    if (t >= 15 && t < 45) {
+      const u = (t - 15.0) / 30.0;
+      if (stage2Passed) {
+        vPu = Math.min(1.0, u * 1.15);
+        fHz = 49.65 + 0.35 * u;
+        loadMw = criticalLoadMw * clamp((u - 0.25) / 0.75, 0.0, 1.0);
+        bessOut = loadMw;
+        inrushPu = Math.abs(t - 25) <= 5 ? stage2Inrush : 1.0 + 0.12 * u;
+      } else {
+        vPu = t <= 25 ? 0.34 * u : 0.0;
+        fHz = t <= 25 ? 48.1 : 0.0;
+        inrushPu = t === 25 ? Math.max(1.75, stage2Inrush) : 0.0;
+      }
+    } else if (t >= 45 && t < 105 && stage2Passed) {
+      const u = (t - 45.0) / 60.0;
+      if (syncCheckPassed) {
+        vPu = 0.992 + 0.004 * Math.sin(u * Math.PI);
+        fHz = 49.94 + 0.06 * u;
+        loadMw = criticalLoadMw + (stage3LoadMw - criticalLoadMw) * u;
+        v2gOut = dispatchablePowerMw * clamp(u * 1.15, 0.0, 1.0);
+        bessOut = Math.max(20.0, loadMw - v2gOut * 0.65);
+        inrushPu = t === 65 ? stage3Inrush : 1.02;
+      } else {
+        vPu = t === 65 ? 0.93 : 0.962;
+        fHz = t === 65 ? 49.62 : 49.76;
+        loadMw = criticalLoadMw;
+        bessOut = criticalLoadMw;
+        v2gOut = 0.0;
+        inrushPu = t === 65 ? stage3Inrush : 1.05;
+      }
+    } else if (t >= 105 && stage2Passed) {
+      const u = (t - 105.0) / 75.0;
+      if (syncCheckPassed) {
+        vPu = stage4Passed ? 0.995 : 0.955 + 0.01 * (1.0 - u);
+        fHz = stage4Passed ? 49.96 + 0.04 * u : 49.84;
+        loadMw = stage3LoadMw + (stage4LoadMw - stage3LoadMw) * u;
+        v2gOut = dispatchablePowerMw;
+        const derSupport = AUXILIARY_DER_POST_SYNC_MW * u;
+        bessOut = clamp(loadMw - v2gOut - derSupport * 0.75, 25.0, gfmBessMw);
+        inrushPu = t === 120 ? 1.21 : 1.0;
+      } else {
+        vPu = 0.962;
+        fHz = 49.76;
+        loadMw = criticalLoadMw;
+        bessOut = criticalLoadMw;
+        v2gOut = 0.0;
+        inrushPu = 1.0;
+      }
+    }
+
+    timeline.push({
+      timeSec: t,
+      stageCode: code,
+      voltagePu: roundN(vPu, 3),
+      frequencyHz: roundN(fHz, 3),
+      restoredLoadMw: roundN(loadMw, 1),
+      bessGfmOutputMw: roundN(bessOut, 1),
+      evV2gSupportMw: roundN(v2gOut, 1),
+      inrushCurrentPu: roundN(inrushPu, 3),
+    });
+  }
+
+  const restorationStatus: BlackStartOverallStatus = !stage2Passed
+    ? 'BLACKSTART_ABORTED'
+    : stage4Passed
+      ? 'RESTORED_NOMINAL'
+      : 'PARTIAL_ISLAND_HOLD';
+
+  const restoredLoadPct = fullLoadMw > 0 ? roundN((stage4LoadMw / fullLoadMw) * 100.0, 1) : 0.0;
+  const peakTransformerInrushPu = roundN(Math.max(...stages.map((s) => s.peakInrushPu)), 3);
+  const maxSyncPhaseErrorDeg = roundN(Math.max(...stages.map((s) => s.phaseErrorDeg)), 2);
+  const ieee1547BlackStartCompliant =
+    restorationStatus === 'RESTORED_NOMINAL' &&
+    syncCheckPassed &&
+    peakTransformerInrushPu <= GRID_CONSTANTS.MAX_SAFE_TRANSFORMER_INRUSH_PU &&
+    !socFloorViolated;
+
+  const totalRestorationTimeSec =
+    restorationStatus === 'BLACKSTART_ABORTED'
+      ? 30.0
+      : restorationStatus === 'PARTIAL_ISLAND_HOLD' && !syncCheckPassed
+        ? 65.0
+        : 180.0;
+
+  const complianceVerdict =
+    restorationStatus === 'RESTORED_NOMINAL'
+      ? `IEEE 1547 / ISO 15118-20 PASS: Full ${fullLoadMw.toFixed(0)} MW microgrid restored in 180s using ${gfmBessMw.toFixed(0)} MW GFM BESS + ${enrolledEvs.toLocaleString('en-US')} EVs (${dispatchablePowerMw.toFixed(1)} MW V2G, post-SoC ${postDispatchSoc.toFixed(1)}% >= ${enforcedFloor.toFixed(0)}% floor).`
+      : restorationStatus === 'PARTIAL_ISLAND_HOLD'
+        ? `ISLAND HOLD (${restoredLoadPct.toFixed(1)}% LOAD): Critical bus energized at ${stage4LoadMw.toFixed(0)} MW; sync-check or full-load reserve constraint blocked 100% pick-up.`
+        : `BLACK-START ABORTED AT t=30s: GFM BESS failed Stage-2 energization interlock (SoC=${gfmBessSoc.toFixed(1)}%, GFM=${gfmBessMw.toFixed(0)} MW vs Critical=${criticalLoadMw.toFixed(0)} MW).`;
+
+  return {
+    restorationStatus,
+    totalRestorationTimeSec,
+    restoredLoadPct,
+    peakTransformerInrushPu,
+    maxSyncPhaseErrorDeg,
+    syncCheckPassed,
+    ieee1547BlackStartCompliant,
+    v2gFleet,
+    stages,
+    timeline,
+    complianceVerdict,
+  };
+}
+
+export function buildIso15118BlackStartPayload(
+  req: V2gBlackStartRequest,
+  res: V2gBlackStartResult
+) {
+  return {
+    schema: 'IEEE-1547-2018-ISO-15118-20-BLACKSTART-V2',
+    generatedAtUtc: new Date().toISOString(),
+    standards: ['IEEE 1547-2018 Cat-III', 'IEEE 2030.7 Microgrid', 'ISO 15118-20 Bidirectional V2G'],
+    iso15118V2gAggregator: {
+      protocol: 'ISO 15118-20 AC_BPT / DC_BPT (TLS 1.3)',
+      connectedChargers: res.v2gFleet.connectedEvCount,
+      enrolledChargers: res.v2gFleet.enrolledEvCount,
+      activeTlsSessions: res.v2gFleet.iso15118ActiveSessions,
+      commuterDepartureSocFloorPct: res.v2gFleet.enforcedSocFloorPct,
+      fleetInitialSocPct: res.v2gFleet.fleetInitialSocPct,
+      postDispatchSocPct: res.v2gFleet.postDispatchSocPct,
+      socFloorGuardActive: res.v2gFleet.socFloorGuardActive,
+      socFloorViolated: res.v2gFleet.socFloorViolated,
+      dispatchablePowerMw: res.v2gFleet.dispatchableV2gPowerMw,
+      dispatchedEnergyMwh: res.v2gFleet.dispatchedEnergyMwh,
+      ownerDailyPayoutUsd: res.v2gFleet.ownerDailyPayoutUsd,
+      ownerMonthlyPayoutUsd: res.v2gFleet.ownerMonthlyPayoutUsd,
+      totalFleetDailyRevenueUsd: res.v2gFleet.totalFleetDailyRevenueUsd,
+      co2AvoidedTonnes: res.v2gFleet.co2AvoidedTonnes,
+    },
+    gridFormingBlackStart: {
+      overallStatus: res.restorationStatus,
+      totalRestorationTimeSec: res.totalRestorationTimeSec,
+      restoredLoadPct: res.restoredLoadPct,
+      gfmBessRatingMw: req.gridFormingBessMw,
+      gfmBessSocPct: req.gridFormingBessSocPct,
+      peakTransformerInrushPu: res.peakTransformerInrushPu,
+      maxSyncPhaseErrorDeg: res.maxSyncPhaseErrorDeg,
+      syncCheckPassed: res.syncCheckPassed,
+      ieee1547BlackStartCompliant: res.ieee1547BlackStartCompliant,
+      stages: res.stages,
+      timelineSummary: {
+        sampleCount: res.timeline.length,
+        finalVoltagePu: res.timeline[res.timeline.length - 1]?.voltagePu ?? 0,
+        finalFrequencyHz: res.timeline[res.timeline.length - 1]?.frequencyHz ?? 0,
+        finalRestoredLoadMw: res.timeline[res.timeline.length - 1]?.restoredLoadMw ?? 0,
+      },
+    },
+    complianceVerdict: res.complianceVerdict,
   };
 }

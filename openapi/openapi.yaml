@@ -1,11 +1,12 @@
 openapi: 3.1.0
 info:
   title: GridPulse VPP Kernel API
-  version: 1.0.0
+  version: 2.0.0
   description: >
     Virtual Power Plant (VPP), 5-Bus Regional Microgrid Optimal Power Flow (DC-OPF/LODF),
-    Swing-Equation 50.00 Hz Frequency Control Twin, and Bellman Dynamic Programming 24-Hour
-    Duck-Curve BESS Arbitrage Optimizer (.NET 10 Minimal API).
+    Swing-Equation 50.00 Hz Frequency Control Twin, Bellman Dynamic Programming 24-Hour
+    Duck-Curve BESS Arbitrage Optimizer, and ISO 15118-20 EV V2G Aggregator + 4-Stage
+    Grid-Forming Inverter Black-Start Restoration Engine (.NET 10 Minimal API).
   contact:
     name: Truong Van Tinh
     url: https://github.com/tvt987/gridpulse-vpp-energy
@@ -101,6 +102,26 @@ paths:
                 $ref: '#/components/schemas/ContingencyAnalysisResult'
         '400':
           description: Invalid contingency request
+
+  /api/v1/grid/v2g-blackstart:
+    post:
+      operationId: simulateV2gBlackStart
+      summary: Simulate ISO 15118-20 EV V2G fleet aggregation (2,000-50,000 chargers) & 4-stage GFM Black-Start restoration
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/V2gBlackStartRequest'
+      responses:
+        '200':
+          description: EV V2G economics, strict >=60% commuter SoC floor verification, 4-stage Black-Start interlock report, and 37-point timeline
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/V2gBlackStartResult'
+        '400':
+          description: Invalid EV fleet count (<2000 or >50000), commuter SoC floor (<60%), or non-positive power parameter
 
 components:
   schemas:
@@ -295,3 +316,110 @@ components:
         activeSimulation:
           $ref: '#/components/schemas/SwingSimulationResult'
         recommendation: { type: string }
+
+    BlackStartStageCode:
+      type: string
+      enum: [ISLANDING, SOFT_START_ENERGIZATION, FEEDER_SYNCHRONIZATION, FULL_LOAD_PICKUP]
+
+    BlackStartStageStatus:
+      type: string
+      enum: [PASSED, DEGRADED, ABORTED]
+
+    BlackStartOverallStatus:
+      type: string
+      enum: [RESTORED_NOMINAL, PARTIAL_ISLAND_HOLD, BLACKSTART_ABORTED]
+
+    V2gBlackStartRequest:
+      type: object
+      properties:
+        connectedEvCount: { type: integer, minimum: 2000, maximum: 50000, default: 18000 }
+        chargerPowerKw: { type: number, default: 11.0 }
+        avgBatteryKwh: { type: number, default: 75.0 }
+        fleetInitialSocPct: { type: number, default: 78.0 }
+        commuterSocFloorPct: { type: number, minimum: 60.0, maximum: 90.0, default: 60.0 }
+        v2gParticipationPct: { type: number, default: 72.0 }
+        dispatchDurationHours: { type: number, default: 3.0 }
+        peakTariffUsdPerMwh: { type: number, default: 215.0 }
+        offPeakChargeUsdPerMwh: { type: number, default: 48.0 }
+        gridFormingBessMw: { type: number, default: 280.0 }
+        gridFormingBessSocPct: { type: number, default: 74.0 }
+        criticalLoadMw: { type: number, default: 180.0 }
+        fullMicrogridLoadMw: { type: number, default: 620.0 }
+        blackStartFaultInjected: { type: boolean, default: false }
+
+    V2gFleetDispatchSummary:
+      type: object
+      properties:
+        connectedEvCount: { type: integer }
+        enrolledEvCount: { type: integer }
+        iso15118ActiveSessions: { type: integer }
+        enforcedSocFloorPct: { type: number }
+        fleetInitialSocPct: { type: number }
+        postDispatchSocPct: { type: number }
+        socFloorGuardActive: { type: boolean }
+        socFloorViolated: { type: boolean }
+        inverterPowerCeilingMw: { type: number }
+        dispatchableV2gPowerMw: { type: number }
+        dispatchedEnergyMwh: { type: number }
+        netArbitrageSpreadUsdPerMwh: { type: number }
+        totalFleetDailyRevenueUsd: { type: number }
+        ownerDailyPayoutUsd: { type: number }
+        ownerMonthlyPayoutUsd: { type: number }
+        aggregatorDailyMarginUsd: { type: number }
+        co2AvoidedTonnes: { type: number }
+
+    BlackStartStageReport:
+      type: object
+      properties:
+        stageIndex: { type: integer }
+        code:
+          $ref: '#/components/schemas/BlackStartStageCode'
+        name: { type: string }
+        startSec: { type: number }
+        endSec: { type: number }
+        targetVoltagePu: { type: number }
+        achievedVoltagePu: { type: number }
+        frequencyHz: { type: number }
+        phaseErrorDeg: { type: number }
+        peakInrushPu: { type: number }
+        energizedLoadMw: { type: number }
+        gfmCapacityAvailableMw: { type: number }
+        status:
+          $ref: '#/components/schemas/BlackStartStageStatus'
+        interlockSummary: { type: string }
+
+    BlackStartTimelinePoint:
+      type: object
+      properties:
+        timeSec: { type: number }
+        stageCode:
+          $ref: '#/components/schemas/BlackStartStageCode'
+        voltagePu: { type: number }
+        frequencyHz: { type: number }
+        restoredLoadMw: { type: number }
+        bessGfmOutputMw: { type: number }
+        evV2gSupportMw: { type: number }
+        inrushCurrentPu: { type: number }
+
+    V2gBlackStartResult:
+      type: object
+      properties:
+        restorationStatus:
+          $ref: '#/components/schemas/BlackStartOverallStatus'
+        totalRestorationTimeSec: { type: number }
+        restoredLoadPct: { type: number }
+        peakTransformerInrushPu: { type: number }
+        maxSyncPhaseErrorDeg: { type: number }
+        syncCheckPassed: { type: boolean }
+        ieee1547BlackStartCompliant: { type: boolean }
+        v2gFleet:
+          $ref: '#/components/schemas/V2gFleetDispatchSummary'
+        stages:
+          type: array
+          items:
+            $ref: '#/components/schemas/BlackStartStageReport'
+        timeline:
+          type: array
+          items:
+            $ref: '#/components/schemas/BlackStartTimelinePoint'
+        complianceVerdict: { type: string }

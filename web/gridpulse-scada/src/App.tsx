@@ -2,25 +2,33 @@ import React, { useMemo, useState } from 'react';
 import {
   DEFAULT_DISPATCH_REQUEST,
   DEFAULT_SWING_REQUEST,
+  DEFAULT_V2G_BLACKSTART_REQUEST,
   SCENARIO_PRESETS,
   analyzeN1Contingency,
   optimizeDispatch24h,
   simulateSwing,
+  simulateV2gAndBlackStart,
   type Dispatch24hRequest,
   type SwingSimulationRequest,
+  type V2gBlackStartRequest,
 } from './engines/gridEngine';
 import { MicrogridScene3D, type CameraMode } from './components/MicrogridScene3D';
 import { FrequencyOscilloscope } from './components/FrequencyOscilloscope';
 import { DuckCurveChart } from './components/DuckCurveChart';
 import { TelemetryExportTab } from './components/TelemetryExportTab';
+import { V2gBlackStartTab } from './components/V2gBlackStartTab';
+import { TRANSLATIONS, type Locale } from './i18n/translations';
 
-type WorkbenchTab = 'MICROGRID' | 'DUCK_CURVE' | 'TELEMETRY';
+type WorkbenchTab = 'MICROGRID' | 'DUCK_CURVE' | 'TELEMETRY' | 'V2G_BLACKSTART';
 
 export const App: React.FC = () => {
+  const [locale, setLocale] = useState<Locale>('EN');
   const [activeTab, setActiveTab] = useState<WorkbenchTab>('MICROGRID');
   const [cameraMode, setCameraMode] = useState<CameraMode>('ISO');
   const [activePresetId, setActivePresetId] = useState<string>('AI_SURGE_UNPROTECTED');
   const [trippedLineId, setTrippedLineId] = useState<string | null>(null);
+
+  const t = TRANSLATIONS[locale];
 
   const [swingReq, setSwingReq] = useState<SwingSimulationRequest>({
     ...DEFAULT_SWING_REQUEST,
@@ -31,6 +39,7 @@ export const App: React.FC = () => {
   });
 
   const [dispatchReq, setDispatchReq] = useState<Dispatch24hRequest>(DEFAULT_DISPATCH_REQUEST);
+  const [v2gReq, setV2gReq] = useState<V2gBlackStartRequest>(DEFAULT_V2G_BLACKSTART_REQUEST);
 
   const simulation = useMemo(() => simulateSwing(swingReq), [swingReq]);
 
@@ -58,7 +67,6 @@ export const App: React.FC = () => {
     });
   }, [swingReq, trippedLineId]);
 
-  // Display live transmission lines: if no line is actively tripped, show energized pre-fault + surge loading
   const activeLines = useMemo(() => {
     if (trippedLineId) {
       return contingencyAnalysis.lines;
@@ -84,6 +92,7 @@ export const App: React.FC = () => {
   }, [contingencyAnalysis.lines, trippedLineId, swingReq, simulation.peakBessDispatchMw]);
 
   const dispatchResult = useMemo(() => optimizeDispatch24h(dispatchReq), [dispatchReq]);
+  const v2gResult = useMemo(() => simulateV2gAndBlackStart(v2gReq), [v2gReq]);
 
   const applyPreset = (presetId: string) => {
     const preset = SCENARIO_PRESETS.find((p) => p.id === presetId);
@@ -153,37 +162,56 @@ export const App: React.FC = () => {
     <div className="scada-shell">
       {/* Top Industrial SCADA Header */}
       <header className="scada-header">
-        <div className="brand-block">
-          <div className="brand-mark">GP50</div>
-          <div>
-            <div className="brand-title">GRIDPULSE VPP // MICROGRID OPF &amp; 50HZ FREQUENCY TWIN</div>
-            <div className="brand-subtitle">
-              SWING-EQUATION KERNEL (.NET 10 + TS PARITY) · MEGAPACK BESS SYNTHETIC INERTIA (&lt;140MS) · IEEE 1547 / IEC 61850
+        <div className="header-top-row">
+          <div className="brand-block">
+            <div className="brand-mark">GP50</div>
+            <div style={{ minWidth: 0 }}>
+              <div className="brand-title">{t.brandTitle}</div>
+              <div className="brand-subtitle">{t.brandSubtitle}</div>
             </div>
+          </div>
+
+          <div className="lang-toggle" role="group" aria-label="Language toggle">
+            <button
+              type="button"
+              className={`lang-btn ${locale === 'EN' ? 'active' : ''}`}
+              onClick={() => setLocale('EN')}
+              aria-pressed={locale === 'EN'}
+            >
+              EN
+            </button>
+            <button
+              type="button"
+              className={`lang-btn ${locale === 'VI' ? 'active' : ''}`}
+              onClick={() => setLocale('VI')}
+              aria-pressed={locale === 'VI'}
+            >
+              VI
+            </button>
           </div>
         </div>
 
         <div className="header-telemetry">
           <div className="telemetry-pill">
-            <span className="telemetry-pill-label">GRID NADIR</span>
+            <span className="telemetry-pill-label">{t.pillGridNadir}</span>
             <span className={`telemetry-pill-value ${simulation.uflsTriggered ? 'text-crimson' : 'text-emerald'}`}>
               {simulation.nadirFrequencyHz.toFixed(3)} HZ
             </span>
           </div>
           <div className="telemetry-pill">
-            <span className="telemetry-pill-label">PEAK |ROCOF|</span>
+            <span className="telemetry-pill-label">{t.pillPeakRocof}</span>
             <span className={`telemetry-pill-value ${simulation.maxAbsRocofHzPerSec > 1 ? 'text-crimson' : 'text-amber'}`}>
               {simulation.maxAbsRocofHzPerSec.toFixed(3)} HZ/S
             </span>
           </div>
           <div className="telemetry-pill">
-            <span className="telemetry-pill-label">BESS FCR PEAK</span>
+            <span className="telemetry-pill-label">{t.pillBessPeak}</span>
             <span className="telemetry-pill-value text-cyan">
               {simulation.peakBessDispatchMw >= 0 ? '+' : ''}{simulation.peakBessDispatchMw.toFixed(0)} MW
             </span>
           </div>
           <div className="telemetry-pill">
-            <span className="telemetry-pill-label">BESS SOC</span>
+            <span className="telemetry-pill-label">{t.pillBessSoc}</span>
             <span className="telemetry-pill-value">
               {simulation.finalBessSocPct.toFixed(1)}%
             </span>
@@ -195,35 +223,42 @@ export const App: React.FC = () => {
         </div>
       </header>
 
-      {/* 3 Workbench Tabs */}
+      {/* 4 Workbench Tabs */}
       <nav className="tab-bar" aria-label="SCADA Workbench Tabs">
         <button
           type="button"
           className={`tab-btn ${activeTab === 'MICROGRID' ? 'active' : ''}`}
           onClick={() => setActiveTab('MICROGRID')}
         >
-          01 // 3D VPP MICROGRID &amp; 50HZ SWING CONTROL
+          {t.tabMicrogrid}
         </button>
         <button
           type="button"
           className={`tab-btn ${activeTab === 'DUCK_CURVE' ? 'active' : ''}`}
           onClick={() => setActiveTab('DUCK_CURVE')}
         >
-          02 // 24H DUCK-CURVE &amp; BESS ARBITRAGE DISPATCH
+          {t.tabDuckCurve}
         </button>
         <button
           type="button"
           className={`tab-btn ${activeTab === 'TELEMETRY' ? 'active' : ''}`}
           onClick={() => setActiveTab('TELEMETRY')}
         >
-          03 // IEEE 1547 / IEC 61850 TELEMETRY &amp; SCADA EXPORT
+          {t.tabTelemetry}
+        </button>
+        <button
+          type="button"
+          className={`tab-btn ${activeTab === 'V2G_BLACKSTART' ? 'active' : ''}`}
+          onClick={() => setActiveTab('V2G_BLACKSTART')}
+        >
+          {t.tabV2gBlackStart}
         </button>
       </nav>
 
       {/* TAB 01: 3D Microgrid & Swing Control */}
       {activeTab === 'MICROGRID' && (
         <div className="workbench-grid">
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '14px', minWidth: 0 }}>
             <MicrogridScene3D
               simulation={simulation}
               lines={activeLines}
@@ -235,76 +270,80 @@ export const App: React.FC = () => {
                 (swingReq.disturbanceType === 'AI_LOAD_SURGE' ? swingReq.disturbanceMagnitudeMw : 0)
               }
               cameraMode={cameraMode}
+              locale={locale}
               onCameraModeChange={setCameraMode}
             />
 
             <FrequencyOscilloscope
               simulation={simulation}
               comparisonWithoutBess={unprotectedBaseline}
+              locale={locale}
             />
 
             {/* N-1 Transmission Thermal Loading Table */}
             <div className="panel">
               <div className="panel-header">
-                <div className="panel-title">5-BUS TRANSMISSION CORRIDOR LOADING (DC-OPF / LODF)</div>
+                <div className="panel-title">{t.corridorTitle}</div>
                 <div className="panel-subtitle">
-                  {trippedLineId ? `N-1 CONTINGENCY ACTIVE: ${trippedLineId} OPEN` : 'ALL 6 CORRIDORS ENERGIZED'}
+                  {trippedLineId ? `${t.corridorActiveFault}: ${trippedLineId}` : t.corridorAllEnergized}
                 </div>
               </div>
               <div className="panel-body" style={{ padding: 0 }}>
-                <table className="scada-table">
-                  <thead>
-                    <tr>
-                      <th>LINE ID</th>
-                      <th>CORRIDOR</th>
-                      <th>FLOW / CAP</th>
-                      <th>THERMAL LOAD</th>
-                      <th>BREAKER</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {activeLines.map((l) => {
-                      const barColor = l.isTripped
-                        ? '#475569'
-                        : l.isOverloaded
-                          ? '#ef4444'
-                          : l.loadingPct >= 82
-                            ? '#f59e0b'
-                            : '#10b981';
-                      return (
-                        <tr key={l.lineId}>
-                          <td className="text-amber">{l.lineId}</td>
-                          <td>{l.name}</td>
-                          <td>{l.postFaultFlowMw.toFixed(0)} / {l.capacityMw.toFixed(0)} MW</td>
-                          <td>
-                            <span className="bar-track">
-                              <span
-                                className="bar-fill"
-                                style={{ width: `${Math.min(100, l.loadingPct)}%`, background: barColor, display: 'block' }}
-                              />
-                            </span>
-                            <span style={{ color: barColor }}>{l.loadingPct.toFixed(1)}%</span>
-                          </td>
-                          <td>
-                            <span className={`tag ${l.isTripped ? 'tag-fail' : l.isOverloaded ? 'tag-warn' : 'tag-ok'}`}>
-                              {l.isTripped ? 'TRIPPED' : l.isOverloaded ? 'OVERLOAD' : 'CLOSED'}
-                            </span>
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
+                <div className="table-scroll-wrap">
+                  <table className="scada-table">
+                    <thead>
+                      <tr>
+                        <th>{t.thLineId}</th>
+                        <th>{t.thCorridor}</th>
+                        <th>{t.thFlowCap}</th>
+                        <th>{t.thThermalLoad}</th>
+                        <th>{t.thBreaker}</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {activeLines.map((l) => {
+                        const barColor = l.isTripped
+                          ? '#475569'
+                          : l.isOverloaded
+                            ? '#ef4444'
+                            : l.loadingPct >= 82
+                              ? '#f59e0b'
+                              : '#10b981';
+                        return (
+                          <tr key={l.lineId}>
+                            <td className="text-amber">{l.lineId}</td>
+                            <td>{l.name}</td>
+                            <td>{l.postFaultFlowMw.toFixed(0)} / {l.capacityMw.toFixed(0)} MW</td>
+                            <td style={{ whiteSpace: 'nowrap' }}>
+                              <span className="bar-track">
+                                <span
+                                  className="bar-fill"
+                                  style={{ width: `${Math.min(100, l.loadingPct)}%`, background: barColor, display: 'block' }}
+                                />
+                              </span>
+                              <span style={{ color: barColor }}>{l.loadingPct.toFixed(1)}%</span>
+                            </td>
+                            <td>
+                              <span className={`tag ${l.isTripped ? 'tag-fail' : l.isOverloaded ? 'tag-warn' : 'tag-ok'}`}>
+                                {l.isTripped ? 'TRIPPED' : l.isOverloaded ? 'OVERLOAD' : 'CLOSED'}
+                              </span>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
               </div>
             </div>
           </div>
 
           {/* Right Control Desk */}
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '14px', minWidth: 0 }}>
             <div className="panel">
               <div className="panel-header">
-                <div className="panel-title">CONTINGENCY INJECTION &amp; FCR INTERVENTION</div>
-                <div className="panel-subtitle">1-CLICK SCADA OPERATOR ACTIONS</div>
+                <div className="panel-title">{t.actionTitle}</div>
+                <div className="panel-subtitle">{t.actionSubtitle}</div>
               </div>
               <div className="panel-body" style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
                 <div className="action-grid">
@@ -314,24 +353,22 @@ export const App: React.FC = () => {
                     onClick={toggleBessFcr}
                   >
                     <span>
-                      {swingReq.bessFcrEnabled
-                        ? 'BESS SYNTHETIC INERTIA FCR: ENGAGED'
-                        : 'ENGAGE BESS SYNTHETIC INERTIA FCR'}
+                      {swingReq.bessFcrEnabled ? t.btnFcrEngaged : t.btnFcrEngage}
                     </span>
                     <span className="mono">{swingReq.bessFcrEnabled ? `${simulation.bessResponseTimeMs.toFixed(0)}MS` : 'OFF'}</span>
                   </button>
 
                   <button type="button" className="scada-btn scada-btn-danger" onClick={triggerN1Trip}>
-                    TRIP N-1 TIE-LINE (-260MW)
+                    {t.btnTripN1}
                   </button>
                   <button type="button" className="scada-btn scada-btn-danger" onClick={triggerAiSurge}>
-                    INJECT 350MW AI LOAD SURGE
+                    {t.btnInjectAi}
                   </button>
                   <button type="button" className="scada-btn scada-btn-amber" onClick={triggerCloudFront}>
-                    CLOUD FRONT (-200MW SOLAR)
+                    {t.btnCloudFront}
                   </button>
                   <button type="button" className="scada-btn" onClick={() => applyPreset('NOMINAL_BALANCED')}>
-                    RESTORE 50.00 HZ NOMINAL
+                    {t.btnRestoreNominal}
                   </button>
                 </div>
 
@@ -349,23 +386,47 @@ export const App: React.FC = () => {
                 >
                   {simulation.uflsTriggered ? (
                     <>
-                      <span className="text-crimson" style={{ fontWeight: 700 }}>ALARM // UFLS LOAD SHEDDING TRIP AT t={simulation.tripTimeSec?.toFixed(2)}s.</span>{' '}
-                      Frequency plunged to {simulation.nadirFrequencyHz.toFixed(3)} Hz (&lt;49.20 Hz). Engage BESS Synthetic Inertia FCR above to stabilize microgrid within &lt;140 ms.
+                      <span className="text-crimson" style={{ fontWeight: 700 }}>
+                        {locale === 'VI'
+                          ? `CẢNH BÁO // SA THẢI TẢI UFLS TẠI t=${simulation.tripTimeSec?.toFixed(2)}s.`
+                          : `ALARM // UFLS LOAD SHEDDING TRIP AT t=${simulation.tripTimeSec?.toFixed(2)}s.`}
+                      </span>{' '}
+                      {locale === 'VI'
+                        ? `Tần số sụt xuống ${simulation.nadirFrequencyHz.toFixed(3)} Hz (<49.20 Hz). Kích hoạt BESS FCR ở trên để ổn định lưới trong <140 ms.`
+                        : `Frequency plunged to ${simulation.nadirFrequencyHz.toFixed(3)} Hz (<49.20 Hz). Engage BESS Synthetic Inertia FCR above to stabilize microgrid within <140 ms.`}
                     </>
                   ) : simulation.overFreqTriggered ? (
                     <>
-                      <span className="text-crimson" style={{ fontWeight: 700 }}>ALARM // OVER-FREQUENCY PROTECTION TRIP AT t={simulation.tripTimeSec?.toFixed(2)}s.</span>{' '}
-                      Zenith hit {simulation.zenithFrequencyHz.toFixed(3)} Hz (&gt;50.80 Hz). Engage BESS FCR Charging Absorption to arrest turbine overspeed.
+                      <span className="text-crimson" style={{ fontWeight: 700 }}>
+                        {locale === 'VI'
+                          ? `CẢNH BÁO // NGẮT BẢO VỆ QUÁ TẦN TẠI t=${simulation.tripTimeSec?.toFixed(2)}s.`
+                          : `ALARM // OVER-FREQUENCY PROTECTION TRIP AT t=${simulation.tripTimeSec?.toFixed(2)}s.`}
+                      </span>{' '}
+                      {locale === 'VI'
+                        ? `Tần số đỉnh đạt ${simulation.zenithFrequencyHz.toFixed(3)} Hz (>50.80 Hz). Kích hoạt hấp thụ sạc BESS FCR để chống vượt tốc tua-bin.`
+                        : `Zenith hit ${simulation.zenithFrequencyHz.toFixed(3)} Hz (>50.80 Hz). Engage BESS FCR Charging Absorption to arrest turbine overspeed.`}
                     </>
                   ) : simulation.status === 'STABILIZED_FCR' ? (
                     <>
-                      <span className="text-cyan" style={{ fontWeight: 700 }}>STABILIZED // VSG SYNTHETIC INERTIA ARRESTED TRANSIENT.</span>{' '}
-                      Megapack BESS dispatched {simulation.peakBessDispatchMw >= 0 ? '+' : ''}{simulation.peakBessDispatchMw.toFixed(1)} MW in {simulation.bessResponseTimeMs.toFixed(0)} ms, holding nadir at {simulation.nadirFrequencyHz.toFixed(3)} Hz (H_eff={simulation.effectiveInertiaH.toFixed(2)} s).
+                      <span className="text-cyan" style={{ fontWeight: 700 }}>
+                        {locale === 'VI'
+                          ? 'ỔN ĐỊNH // QUÁN TÍNH ẢO VSG ĐÃ TRIỆT TIÊU QUÁ ĐỘ.'
+                          : 'STABILIZED // VSG SYNTHETIC INERTIA ARRESTED TRANSIENT.'}
+                      </span>{' '}
+                      {locale === 'VI'
+                        ? `Megapack BESS phát ${simulation.peakBessDispatchMw >= 0 ? '+' : ''}${simulation.peakBessDispatchMw.toFixed(1)} MW trong ${simulation.bessResponseTimeMs.toFixed(0)} ms, giữ đáy tần số ${simulation.nadirFrequencyHz.toFixed(3)} Hz (H_eff=${simulation.effectiveInertiaH.toFixed(2)} s).`
+                        : `Megapack BESS dispatched ${simulation.peakBessDispatchMw >= 0 ? '+' : ''}${simulation.peakBessDispatchMw.toFixed(1)} MW in ${simulation.bessResponseTimeMs.toFixed(0)} ms, holding nadir at ${simulation.nadirFrequencyHz.toFixed(3)} Hz (H_eff=${simulation.effectiveInertiaH.toFixed(2)} s).`}
                     </>
                   ) : (
                     <>
-                      <span className="text-emerald" style={{ fontWeight: 700 }}>NOMINAL // MICROGRID SYNCHRONIZED AT 50.000 HZ.</span>{' '}
-                      All 5 buses balanced. Inject an N-1 tie-line trip or +350 MW AI data center step surge to stress-test swing dynamics.
+                      <span className="text-emerald" style={{ fontWeight: 700 }}>
+                        {locale === 'VI'
+                          ? 'ĐỊNH MỨC // LƯỚI VI MÔ ĐỒNG BỘ TẠI 50.000 HZ.'
+                          : 'NOMINAL // MICROGRID SYNCHRONIZED AT 50.000 HZ.'}
+                      </span>{' '}
+                      {locale === 'VI'
+                        ? 'Cả 5 nút nguồn cân bằng. Tiêm sự cố N-1 hoặc xung tải +350 MW AI DC để kiểm thử dao động tần số.'
+                        : 'All 5 buses balanced. Inject an N-1 tie-line trip or +350 MW AI data center step surge to stress-test swing dynamics.'}
                     </>
                   )}
                 </div>
@@ -375,8 +436,8 @@ export const App: React.FC = () => {
             {/* Scenario Presets */}
             <div className="panel">
               <div className="panel-header">
-                <div className="panel-title">SCADA DISTURBANCE PRESETS</div>
-                <div className="panel-subtitle">5 VALIDATED BENCHMARK CASES</div>
+                <div className="panel-title">{t.presetTitle}</div>
+                <div className="panel-subtitle">{t.presetSubtitle}</div>
               </div>
               <div className="panel-body preset-list">
                 {SCENARIO_PRESETS.map((preset) => (
@@ -389,7 +450,7 @@ export const App: React.FC = () => {
                     <span>
                       <strong className="text-amber">{preset.code}</strong> · {preset.label}
                     </span>
-                    <span style={{ color: '#647c92' }}>LOAD</span>
+                    <span style={{ color: '#8ea3b8' }}>{t.presetLoad}</span>
                   </button>
                 ))}
               </div>
@@ -398,13 +459,13 @@ export const App: React.FC = () => {
             {/* DER & Physics Sliders */}
             <div className="panel">
               <div className="panel-header">
-                <div className="panel-title">DER FLEET &amp; INERTIA PARAMETERS</div>
-                <div className="panel-subtitle">LIVE SWING RE-SOLVE</div>
+                <div className="panel-title">{t.sliderPanelTitle}</div>
+                <div className="panel-subtitle">{t.sliderPanelSubtitle}</div>
               </div>
               <div className="panel-body control-stack">
                 <div className="slider-row">
                   <div className="slider-meta">
-                    <span className="slider-label">DISTURBANCE MAGNITUDE</span>
+                    <span className="slider-label">{t.sliderDisturbance}</span>
                     <span className="slider-val">{swingReq.disturbanceMagnitudeMw} MW</span>
                   </div>
                   <input
@@ -421,7 +482,7 @@ export const App: React.FC = () => {
 
                 <div className="slider-row">
                   <div className="slider-meta">
-                    <span className="slider-label">MEGAPACK BESS RATING</span>
+                    <span className="slider-label">{t.sliderBessRating}</span>
                     <span className="slider-val">{swingReq.bessPowerRatingMw} MW</span>
                   </div>
                   <input
@@ -438,7 +499,7 @@ export const App: React.FC = () => {
 
                 <div className="slider-row">
                   <div className="slider-meta">
-                    <span className="slider-label">INITIAL BESS SOC [10-95%]</span>
+                    <span className="slider-label">{t.sliderInitialSoc}</span>
                     <span className="slider-val">{swingReq.bessInitialSocPct}%</span>
                   </div>
                   <input
@@ -455,7 +516,7 @@ export const App: React.FC = () => {
 
                 <div className="slider-row">
                   <div className="slider-meta">
-                    <span className="slider-label">BESS VIRTUAL INERTIA H_SYN</span>
+                    <span className="slider-label">{t.sliderVirtualInertia}</span>
                     <span className="slider-val">{swingReq.bessSyntheticInertiaH.toFixed(1)} s</span>
                   </div>
                   <input
@@ -472,8 +533,8 @@ export const App: React.FC = () => {
 
                 <div className="slider-row">
                   <div className="slider-meta">
-                    <span className="slider-label">EV V2G AGGREGATOR FLEET</span>
-                    <span className="slider-val">{swingReq.evV2gEnabled ? `${swingReq.evV2gCapacityMw} MW` : 'OFFLINE'}</span>
+                    <span className="slider-label">{t.sliderEvV2g}</span>
+                    <span className="slider-val">{swingReq.evV2gEnabled ? `${swingReq.evV2gCapacityMw} MW` : t.offline}</span>
                   </div>
                   <input
                     type="range"
@@ -497,6 +558,7 @@ export const App: React.FC = () => {
         <DuckCurveChart
           request={dispatchReq}
           result={dispatchResult}
+          locale={locale}
           onChangeRequest={(partial) => setDispatchReq((prev) => ({ ...prev, ...partial }))}
         />
       )}
@@ -508,12 +570,24 @@ export const App: React.FC = () => {
           simulation={simulation}
           lines={activeLines}
           dispatchResult={dispatchResult}
+          locale={locale}
+        />
+      )}
+
+      {/* TAB 04: EV V2G Aggregator & Grid-Forming Black-Start */}
+      {activeTab === 'V2G_BLACKSTART' && (
+        <V2gBlackStartTab
+          request={v2gReq}
+          result={v2gResult}
+          locale={locale}
+          onChangeRequest={(partial) => setV2gReq((prev) => ({ ...prev, ...partial }))}
+          onApplyFullRequest={(next) => setV2gReq(next)}
         />
       )}
 
       <footer className="scada-footer">
-        <span>GRIDPULSE-VPP-ENERGY v1.0 // ARCHITECTED BY TRUONG VAN TINH (TVT987)</span>
-        <span>DETERMINISTIC ENGINE PARITY: .NET 10 KERNEL &lt;-&gt; TYPESCRIPT BROWSER TWIN · ZERO COLD-START</span>
+        <span>{t.footerLeft}</span>
+        <span>{t.footerRight}</span>
       </footer>
     </div>
   );

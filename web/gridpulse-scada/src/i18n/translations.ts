@@ -105,6 +105,13 @@ export interface ScadaTranslations {
   lmpExportTitle: string;
   footerLeft: string;
   footerRight: string;
+  shortcutTitle: string;
+  shortcutTabs: string;
+  shortcutPlayPause: string;
+  shortcutResetCam: string;
+  shortcutLang: string;
+  shortcutLegend: string;
+  shortcutClose: string;
 }
 
 export const TRANSLATIONS: Record<Locale, ScadaTranslations> = {
@@ -214,6 +221,13 @@ export const TRANSLATIONS: Record<Locale, ScadaTranslations> = {
     lmpExportTitle: 'DC-OPF NODAL LMP AUDIT JSON EXPORT',
     footerLeft: 'GRIDPULSE-VPP-ENERGY v3.0 // ARCHITECTED BY TRUONG VAN TINH (TVT987)',
     footerRight: 'DETERMINISTIC PARITY: .NET 10 KERNEL <-> TYPESCRIPT BROWSER TWIN · STRICT OWASP CSP · LAZY CHUNKS',
+    shortcutTitle: 'SCADA STUDIO SHORTCUTS',
+    shortcutTabs: 'Switch Tabs',
+    shortcutPlayPause: 'Play / Pause 3D',
+    shortcutResetCam: 'Reset Camera',
+    shortcutLang: 'Toggle EN / VI',
+    shortcutLegend: 'Shortcut Legend',
+    shortcutClose: 'ESC',
   },
   VI: {
     brandTitle: 'GRIDPULSE VPP // BẢN SAO SỐ LƯỚI VI MÔ OPF & TẦN SỐ 50HZ',
@@ -321,5 +335,12 @@ export const TRANSLATIONS: Record<Locale, ScadaTranslations> = {
     lmpExportTitle: 'XUẤT BÁO CÁO KIỂM TOÁN GIÁ NÚT LMP (JSON)',
     footerLeft: 'GRIDPULSE-VPP-ENERGY v3.0 // KIẾN TRÚC BỞI TRƯƠNG VĂN TÌNH (TVT987)',
     footerRight: 'ĐỒNG NHẤT TOÁN HỌC: LÕI .NET 10 <-> BẢN SAO TYPESCRIPT · OWASP CSP NGHIÊM NGẶT · LAZY CHUNKS',
+    shortcutTitle: 'PHÍM TẮT SCADA PRO',
+    shortcutTabs: 'Chuyển Tab',
+    shortcutPlayPause: 'Chạy / Dừng 3D',
+    shortcutResetCam: 'Đặt lại Camera',
+    shortcutLang: 'Đổi EN / VI',
+    shortcutLegend: 'Bảng phím tắt',
+    shortcutClose: 'ESC',
   },
 };

@@ -19,6 +19,23 @@ interface MicrogridScene3DProps {
   cameraMode: CameraMode;
   locale: Locale;
   onCameraModeChange: (mode: CameraMode) => void;
+  paused?: boolean;
+  cameraResetTick?: number;
+  onTogglePause?: () => void;
+}
+
+function disposeMaterialAndTextures(mat: THREE.Material): void {
+  for (const value of Object.values(mat)) {
+    if (
+      value &&
+      typeof value === 'object' &&
+      'isTexture' in value &&
+      typeof (value as THREE.Texture).dispose === 'function'
+    ) {
+      (value as THREE.Texture).dispose();
+    }
+  }
+  mat.dispose();
 }
 
 interface LineVisual {
@@ -47,9 +64,13 @@ export const MicrogridScene3D: React.FC<MicrogridScene3DProps> = ({
   cameraMode,
   locale,
   onCameraModeChange,
+  paused = false,
+  cameraResetTick = 0,
+  onTogglePause,
 }) => {
   const t = TRANSLATIONS[locale];
   const mountRef = useRef<HTMLDivElement | null>(null);
+  const fpsTextRef = useRef<HTMLSpanElement | null>(null);
   const [webglFailed, setWebglFailed] = useState(false);
 
   const stateRef = useRef({
@@ -60,6 +81,8 @@ export const MicrogridScene3D: React.FC<MicrogridScene3DProps> = ({
     solarPvMw,
     aiDataCenterMw,
     cameraMode,
+    paused,
+    cameraResetTick,
   });
 
   stateRef.current = {
@@ -70,6 +93,8 @@ export const MicrogridScene3D: React.FC<MicrogridScene3DProps> = ({
     solarPvMw,
     aiDataCenterMw,
     cameraMode,
+    paused,
+    cameraResetTick,
   };
 
   useEffect(() => {
@@ -158,8 +183,11 @@ export const MicrogridScene3D: React.FC<MicrogridScene3DProps> = ({
       pad.receiveShadow = true;
       scene.add(pad);
 
+      const edgeSrcGeo = new THREE.BoxGeometry(w + 0.06, 0.2, d + 0.06);
+      const edgeGeo = new THREE.EdgesGeometry(edgeSrcGeo);
+      edgeSrcGeo.dispose();
       const edges = new THREE.LineSegments(
-        new THREE.EdgesGeometry(new THREE.BoxGeometry(w + 0.06, 0.2, d + 0.06)),
+        edgeGeo,
         new THREE.LineBasicMaterial({ color: borderColor, transparent: true, opacity: 0.65 })
       );
       edges.position.set(x, 0.1, z);
@@ -469,6 +497,7 @@ export const MicrogridScene3D: React.FC<MicrogridScene3DProps> = ({
       const h = Math.max(1, container.clientHeight);
       camera.aspect = w / h;
       camera.updateProjectionMatrix();
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
       renderer.setSize(w, h);
     };
     const resizeObs = new ResizeObserver(onResize);
@@ -477,28 +506,65 @@ export const MicrogridScene3D: React.FC<MicrogridScene3DProps> = ({
     const targetCamPos = new THREE.Vector3(...CAMERA_PRESETS.ISO.pos);
     const targetLookAt = new THREE.Vector3(...CAMERA_PRESETS.ISO.target);
     const currentLookAt = new THREE.Vector3(...CAMERA_PRESETS.ISO.target);
-    const clock = new THREE.Clock();
+    const scratchBasePos = new THREE.Vector3();
+
     let rafId = 0;
+    let disposed = false;
+    let isTabVisible = !document.hidden;
+    let isInViewport = true;
+    let lastTime = performance.now();
+    let elapsed = 0;
+    let lastResetTick = stateRef.current.cameraResetTick;
+    let fpsWindowStart = lastTime;
+    let fpsFrameCount = 0;
+
+    const reducedMotionQuery =
+      typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+        ? window.matchMedia('(prefers-reduced-motion: reduce)')
+        : null;
+    let reducedMotion = reducedMotionQuery?.matches ?? false;
+    const onMotionChange = (e: MediaQueryListEvent) => {
+      reducedMotion = e.matches;
+    };
+    reducedMotionQuery?.addEventListener?.('change', onMotionChange);
 
     const animate = () => {
+      if (disposed || !isTabVisible || !isInViewport) {
+        rafId = 0;
+        return;
+      }
       rafId = requestAnimationFrame(animate);
-      const dt = Math.min(clock.getDelta(), 0.05);
-      const elapsed = clock.getElapsedTime();
-      const s = stateRef.current;
 
-      // Smooth camera transition + orbit offset
+      const now = performance.now();
+      const dt = Math.min(Math.max((now - lastTime) / 1000, 0), 0.05);
+      lastTime = now;
+
+      const s = stateRef.current;
+      if (s.cameraResetTick !== lastResetTick) {
+        lastResetTick = s.cameraResetTick;
+        orbitYawOffset = 0;
+        zoomFactor = 1.0;
+        elapsed = 0;
+      }
+
+      const simDt = s.paused || reducedMotion ? 0 : dt;
+      elapsed += simDt;
+
+      // Frame-rate independent smooth exponential camera transition + orbit offset
       const preset = CAMERA_PRESETS[s.cameraMode];
-      const basePos = new THREE.Vector3(...preset.pos);
+      scratchBasePos.set(...preset.pos);
       if (s.cameraMode !== 'TOP') {
-        const radius = Math.hypot(basePos.x, basePos.z) * zoomFactor;
-        const baseAngle = Math.atan2(basePos.z, basePos.x) + orbitYawOffset + (isDragging ? 0 : Math.sin(elapsed * 0.18) * 0.06);
-        targetCamPos.set(Math.cos(baseAngle) * radius, basePos.y * zoomFactor, Math.sin(baseAngle) * radius);
+        const radius = Math.hypot(scratchBasePos.x, scratchBasePos.z) * zoomFactor;
+        const sway = isDragging || reducedMotion ? 0 : Math.sin(elapsed * 0.18) * 0.06;
+        const baseAngle = Math.atan2(scratchBasePos.z, scratchBasePos.x) + orbitYawOffset + sway;
+        targetCamPos.set(Math.cos(baseAngle) * radius, scratchBasePos.y * zoomFactor, Math.sin(baseAngle) * radius);
       } else {
         targetCamPos.set(preset.pos[0], preset.pos[1] * zoomFactor, preset.pos[2]);
       }
       targetLookAt.set(...preset.target);
-      camera.position.lerp(targetCamPos, 0.08);
-      currentLookAt.lerp(targetLookAt, 0.08);
+      const camAlpha = 1 - Math.exp(-5.8 * dt);
+      camera.position.lerp(targetCamPos, camAlpha);
+      currentLookAt.lerp(targetLookAt, camAlpha);
       camera.lookAt(currentLookAt);
 
       // 1. Wind turbine RPM reacts directly to live frequency deviation
@@ -507,7 +573,7 @@ export const MicrogridScene3D: React.FC<MicrogridScene3DProps> = ({
         : Math.max(0.3, (s.simulation.nadirFrequencyHz - 48.0) / 2.0);
       const spinSpeed = s.simulation.overFreqTriggered ? 3.9 : 2.15 * freqRatio;
       for (let i = 0; i < windRotors.length; i++) {
-        windRotors[i].rotation.x += dt * (spinSpeed + (i % 2) * 0.18);
+        windRotors[i].rotation.x += simDt * (spinSpeed + (i % 2) * 0.18);
       }
 
       // 2. Solar panels dim during cloud front
@@ -521,15 +587,15 @@ export const MicrogridScene3D: React.FC<MicrogridScene3DProps> = ({
       if (isFcrDischarging) {
         bessGlowMat.color.setHex(0x06b6d4);
         bessGlowMat.emissive.setHex(0x06b6d4);
-        bessGlowMat.emissiveIntensity = 1.2 + Math.sin(elapsed * 9.0) * 0.45;
+        bessGlowMat.emissiveIntensity = 1.2 + (reducedMotion ? 0.2 : Math.sin(elapsed * 9.0) * 0.45);
         inertiaRingMat.color.setHex(0x06b6d4);
-        inertiaRingMat.opacity = 0.45 + Math.sin(elapsed * 7.0) * 0.25;
-        const pulseScale = 1.0 + Math.sin(elapsed * 5.0) * 0.08;
+        inertiaRingMat.opacity = 0.45 + (reducedMotion ? 0.1 : Math.sin(elapsed * 7.0) * 0.25);
+        const pulseScale = 1.0 + (reducedMotion ? 0 : Math.sin(elapsed * 5.0) * 0.08);
         inertiaRing.scale.set(pulseScale, pulseScale, 1);
       } else if (isFcrCharging) {
         bessGlowMat.color.setHex(0x10b981);
         bessGlowMat.emissive.setHex(0x10b981);
-        bessGlowMat.emissiveIntensity = 1.1 + Math.sin(elapsed * 7.0) * 0.35;
+        bessGlowMat.emissiveIntensity = 1.1 + (reducedMotion ? 0.15 : Math.sin(elapsed * 7.0) * 0.35);
         inertiaRingMat.color.setHex(0x10b981);
         inertiaRingMat.opacity = 0.4;
       } else if (!s.bessFcrEnabled) {
@@ -556,11 +622,11 @@ export const MicrogridScene3D: React.FC<MicrogridScene3DProps> = ({
       if (s.simulation.uflsTriggered) {
         dcGlowMat.color.setHex(0xef4444);
         dcGlowMat.emissive.setHex(0xef4444);
-        dcGlowMat.emissiveIntensity = 0.6 + Math.abs(Math.sin(elapsed * 10.0)) * 1.1;
+        dcGlowMat.emissiveIntensity = 0.6 + (reducedMotion ? 0.5 : Math.abs(Math.sin(elapsed * 10.0)) * 1.1);
       } else if (s.disturbanceType === 'AI_LOAD_SURGE') {
         dcGlowMat.color.setHex(0xf59e0b);
         dcGlowMat.emissive.setHex(0xf59e0b);
-        dcGlowMat.emissiveIntensity = 0.9 + Math.sin(elapsed * 6.0) * 0.35;
+        dcGlowMat.emissiveIntensity = 0.9 + (reducedMotion ? 0.15 : Math.sin(elapsed * 6.0) * 0.35);
       } else {
         dcGlowMat.color.setHex(0x10b981);
         dcGlowMat.emissive.setHex(0x10b981);
@@ -571,7 +637,7 @@ export const MicrogridScene3D: React.FC<MicrogridScene3DProps> = ({
       const anyTripped = s.lines.some((l) => l.isTripped);
       faultBeaconMat.emissiveIntensity =
         anyTripped || s.simulation.uflsTriggered || s.simulation.overFreqTriggered
-          ? 0.6 + Math.abs(Math.sin(elapsed * 12.0)) * 1.4
+          ? 0.6 + (reducedMotion ? 0.7 : Math.abs(Math.sin(elapsed * 12.0)) * 1.4)
           : 0.0;
       faultBeacon.visible = anyTripped || s.simulation.uflsTriggered || s.simulation.overFreqTriggered;
 
@@ -585,7 +651,7 @@ export const MicrogridScene3D: React.FC<MicrogridScene3DProps> = ({
         if (isTripped) {
           lv.material.color.setHex(0x334155);
           lv.material.emissive.setHex(0x7f1d1d);
-          lv.material.emissiveIntensity = 0.25 + Math.abs(Math.sin(elapsed * 8.0)) * 0.45;
+          lv.material.emissiveIntensity = 0.25 + (reducedMotion ? 0.2 : Math.abs(Math.sin(elapsed * 8.0)) * 0.45);
           for (const p of lv.particles) p.visible = false;
         } else {
           let hex = 0x10b981;
@@ -595,7 +661,7 @@ export const MicrogridScene3D: React.FC<MicrogridScene3DProps> = ({
 
           lv.material.color.setHex(hex);
           lv.material.emissive.setHex(hex);
-          lv.material.emissiveIntensity = isOverloaded ? 1.0 + Math.sin(elapsed * 11.0) * 0.5 : 0.75;
+          lv.material.emissiveIntensity = isOverloaded ? 1.0 + (reducedMotion ? 0.2 : Math.sin(elapsed * 11.0) * 0.5) : 0.75;
 
           const speed = lv.baseSpeed * (0.55 + Math.min(2.0, loadingPct / 65.0));
           for (let idx = 0; idx < lv.particles.length; idx++) {
@@ -611,17 +677,85 @@ export const MicrogridScene3D: React.FC<MicrogridScene3DProps> = ({
       }
 
       renderer.render(scene, camera);
+
+      // Throttled 500ms FPS / Frame-Time telemetry pill update (zero 60Hz React re-renders)
+      fpsFrameCount += 1;
+      const windowMs = now - fpsWindowStart;
+      if (windowMs >= 500) {
+        const fps = Math.round((fpsFrameCount * 1000) / windowMs);
+        const frameMs = windowMs / Math.max(1, fpsFrameCount);
+        if (fpsTextRef.current) {
+          fpsTextRef.current.textContent = s.paused
+            ? `PAUSED | ${frameMs.toFixed(1)} ms`
+            : `${fps} FPS | ${frameMs.toFixed(1)} ms`;
+        }
+        fpsWindowStart = now;
+        fpsFrameCount = 0;
+      }
     };
 
-    animate();
+    const syncLoopState = () => {
+      const shouldRun = isTabVisible && isInViewport && !disposed;
+      if (shouldRun && !rafId) {
+        lastTime = performance.now();
+        fpsWindowStart = lastTime;
+        fpsFrameCount = 0;
+        rafId = requestAnimationFrame(animate);
+      } else if (!shouldRun && rafId) {
+        cancelAnimationFrame(rafId);
+        rafId = 0;
+      }
+    };
+
+    const onVisibilityChange = () => {
+      isTabVisible = !document.hidden;
+      syncLoopState();
+    };
+    document.addEventListener('visibilitychange', onVisibilityChange);
+
+    let observer: IntersectionObserver | null = null;
+    if (typeof IntersectionObserver !== 'undefined') {
+      observer = new IntersectionObserver(
+        (entries) => {
+          const entry = entries[0];
+          if (!entry) return;
+          isInViewport = entry.isIntersecting;
+          syncLoopState();
+        },
+        { threshold: 0.05 }
+      );
+      observer.observe(container);
+    }
+
+    syncLoopState();
 
     return () => {
-      cancelAnimationFrame(rafId);
+      disposed = true;
+      if (rafId) {
+        cancelAnimationFrame(rafId);
+        rafId = 0;
+      }
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+      observer?.disconnect();
       resizeObs.disconnect();
       renderer.domElement.removeEventListener('pointerdown', onPointerDown);
       window.removeEventListener('pointermove', onPointerMove);
       window.removeEventListener('pointerup', onPointerUp);
       renderer.domElement.removeEventListener('wheel', onWheel);
+      reducedMotionQuery?.removeEventListener?.('change', onMotionChange);
+      scene.traverse((obj) => {
+        const renderable = obj as THREE.Mesh | THREE.Line | THREE.Points;
+        if (renderable.geometry && typeof renderable.geometry.dispose === 'function') {
+          renderable.geometry.dispose();
+        }
+        const mat = renderable.material as THREE.Material | THREE.Material[] | undefined;
+        if (Array.isArray(mat)) {
+          mat.forEach(disposeMaterialAndTextures);
+        } else if (mat) {
+          disposeMaterialAndTextures(mat);
+        }
+      });
+      scene.clear();
       renderer.dispose();
     };
   }, []);
@@ -633,7 +767,7 @@ export const MicrogridScene3D: React.FC<MicrogridScene3DProps> = ({
           <div className="panel-title">{t.sceneTitle}</div>
           <div className="panel-subtitle">{t.sceneSubtitle}</div>
         </div>
-        <div className="camera-bar">
+        <div className="camera-bar" style={{ alignItems: 'center', flexWrap: 'wrap' }}>
           {(['ISO', 'SUBSTATION', 'BESS', 'TOP'] as CameraMode[]).map((mode) => (
             <button
               key={mode}
@@ -644,6 +778,31 @@ export const MicrogridScene3D: React.FC<MicrogridScene3DProps> = ({
               CAM:{mode}
             </button>
           ))}
+          <button
+            type="button"
+            onClick={onTogglePause}
+            data-testid="fps-telemetry-pill"
+            title="Toggle 3D Stage (Space)"
+            className={`cam-btn ${paused ? '' : 'active'}`}
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: 6,
+              borderColor: paused ? 'var(--amber)' : 'var(--emerald)',
+              color: paused ? 'var(--amber)' : 'var(--emerald)',
+            }}
+          >
+            <span
+              style={{
+                width: 6,
+                height: 6,
+                borderRadius: '50%',
+                background: paused ? 'var(--amber)' : 'var(--emerald)',
+                display: 'inline-block',
+              }}
+            />
+            <span ref={fpsTextRef}>{paused ? 'PAUSED | 0.0 ms' : '60 FPS | 16.7 ms'}</span>
+          </button>
         </div>
       </div>
 

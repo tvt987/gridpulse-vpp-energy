@@ -1,4 +1,4 @@
-import React, { Suspense, lazy, useMemo, useState } from 'react';
+import React, { Suspense, lazy, useEffect, useMemo, useState } from 'react';
 import {
   DEFAULT_DISPATCH_REQUEST,
   DEFAULT_SWING_REQUEST,
@@ -66,6 +66,9 @@ export const App: React.FC = () => {
   const [locale, setLocale] = useState<Locale>('EN');
   const [activeTab, setActiveTab] = useState<WorkbenchTab>('MICROGRID');
   const [cameraMode, setCameraMode] = useState<CameraMode>('ISO');
+  const [stagePaused, setStagePaused] = useState(false);
+  const [cameraResetTick, setCameraResetTick] = useState(0);
+  const [showShortcuts, setShowShortcuts] = useState(false);
   const [activePresetId, setActivePresetId] = useState<string>('AI_SURGE_UNPROTECTED');
   const [trippedLineId, setTrippedLineId] = useState<string | null>(null);
 
@@ -207,6 +210,48 @@ export const App: React.FC = () => {
           ? 'status-warning'
           : 'status-nominal';
 
+  useEffect(() => {
+    const TAB_ORDER: readonly WorkbenchTab[] = [
+      'MICROGRID',
+      'DUCK_CURVE',
+      'TELEMETRY',
+      'V2G_BLACKSTART',
+      'NODAL_LMP',
+    ];
+    const onKeyDown = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.tagName === 'SELECT' ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+
+      if (e.key >= '1' && e.key <= '5') {
+        const nextTab = TAB_ORDER[Number(e.key) - 1];
+        if (nextTab) setActiveTab(nextTab);
+      } else if (e.code === 'Space' || e.key === ' ') {
+        e.preventDefault();
+        setStagePaused((p) => !p);
+      } else if (e.key === 'r' || e.key === 'R') {
+        setCameraMode('ISO');
+        setCameraResetTick((c) => c + 1);
+      } else if (e.key === 'l' || e.key === 'L') {
+        setLocale((prev) => (prev === 'EN' ? 'VI' : 'EN'));
+      } else if (e.key === '?') {
+        setShowShortcuts((s) => !s);
+      } else if (e.key === 'Escape') {
+        setShowShortcuts(false);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
+
   return (
     <div className="scada-shell">
       {/* Top Industrial SCADA Header */}
@@ -220,22 +265,35 @@ export const App: React.FC = () => {
             </div>
           </div>
 
-          <div className="lang-toggle" role="group" aria-label="Language toggle">
+          <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+            <div className="lang-toggle" role="group" aria-label="Language toggle">
+              <button
+                type="button"
+                className={`lang-btn ${locale === 'EN' ? 'active' : ''}`}
+                onClick={() => setLocale('EN')}
+                aria-pressed={locale === 'EN'}
+              >
+                EN
+              </button>
+              <button
+                type="button"
+                className={`lang-btn ${locale === 'VI' ? 'active' : ''}`}
+                onClick={() => setLocale('VI')}
+                aria-pressed={locale === 'VI'}
+              >
+                VI
+              </button>
+            </div>
             <button
               type="button"
-              className={`lang-btn ${locale === 'EN' ? 'active' : ''}`}
-              onClick={() => setLocale('EN')}
-              aria-pressed={locale === 'EN'}
+              data-testid="shortcuts-toggle-btn"
+              onClick={() => setShowShortcuts((s) => !s)}
+              aria-expanded={showShortcuts}
+              title={t.shortcutLegend}
+              className={`cam-btn ${showShortcuts ? 'active' : ''}`}
+              style={{ padding: '6px 10px' }}
             >
-              EN
-            </button>
-            <button
-              type="button"
-              className={`lang-btn ${locale === 'VI' ? 'active' : ''}`}
-              onClick={() => setLocale('VI')}
-              aria-pressed={locale === 'VI'}
-            >
-              VI
+              ?
             </button>
           </div>
         </div>
@@ -329,6 +387,9 @@ export const App: React.FC = () => {
                 cameraMode={cameraMode}
                 locale={locale}
                 onCameraModeChange={setCameraMode}
+                paused={stagePaused}
+                cameraResetTick={cameraResetTick}
+                onTogglePause={() => setStagePaused((p) => !p)}
               />
             </Suspense>
 
@@ -339,7 +400,7 @@ export const App: React.FC = () => {
             />
 
             {/* N-1 Transmission Thermal Loading Table */}
-            <div className="panel">
+            <div className="panel cv-auto">
               <div className="panel-header">
                 <div className="panel-title">{t.corridorTitle}</div>
                 <div className="panel-subtitle">
@@ -663,6 +724,48 @@ export const App: React.FC = () => {
         <span>{t.footerLeft}</span>
         <span>{t.footerRight}</span>
       </footer>
+
+      {showShortcuts && (
+        <aside
+          data-testid="shortcut-legend-pill"
+          className="shortcut-popover"
+          aria-label={t.shortcutTitle}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', borderBottom: '1px solid var(--border-hairline)', paddingBottom: 6 }}>
+            <span style={{ fontWeight: 700, color: 'var(--amber)', fontSize: 10 }}>{t.shortcutTitle}</span>
+            <button
+              type="button"
+              onClick={() => setShowShortcuts(false)}
+              className="cam-btn"
+              style={{ padding: '2px 6px', fontSize: 9 }}
+            >
+              {t.shortcutClose}
+            </button>
+          </div>
+          <div className="shortcut-grid">
+            <div className="shortcut-row">
+              <span>{t.shortcutTabs}</span>
+              <kbd className="shortcut-kbd">1-5</kbd>
+            </div>
+            <div className="shortcut-row">
+              <span>{t.shortcutPlayPause}</span>
+              <kbd className="shortcut-kbd">Space</kbd>
+            </div>
+            <div className="shortcut-row">
+              <span>{t.shortcutResetCam}</span>
+              <kbd className="shortcut-kbd">R</kbd>
+            </div>
+            <div className="shortcut-row">
+              <span>{t.shortcutLang}</span>
+              <kbd className="shortcut-kbd">L</kbd>
+            </div>
+            <div className="shortcut-row" style={{ gridColumn: '1 / -1', borderTop: '1px solid var(--border-hairline)', paddingTop: 6 }}>
+              <span>{t.shortcutLegend}</span>
+              <kbd className="shortcut-kbd">?</kbd>
+            </div>
+          </div>
+        </aside>
+      )}
     </div>
   );
 };

@@ -14,11 +14,11 @@ interface NodalLmpTabProps {
 }
 
 const BUS_COORDS: Record<string, { x: number; y: number; shortLabel: string }> = {
-  BUS1_SUBSTATION: { x: 430, y: 112, shortLabel: 'BUS1 // HV SLACK' },
-  BUS2_SOLAR: { x: 145, y: 175, shortLabel: 'BUS2 // SOLAR PV' },
-  BUS3_WIND: { x: 715, y: 175, shortLabel: 'BUS3 // WIND PARK' },
-  BUS4_BESS: { x: 235, y: 300, shortLabel: 'BUS4 // BESS HUB' },
-  BUS5_AI_CAMPUS: { x: 625, y: 300, shortLabel: 'BUS5 // AI CAMPUS' },
+  BUS1_SUBSTATION: { x: 460, y: 74, shortLabel: 'BUS1 // HV SLACK' },
+  BUS2_SOLAR: { x: 112, y: 196, shortLabel: 'BUS2 // SOLAR PV' },
+  BUS3_WIND: { x: 808, y: 196, shortLabel: 'BUS3 // WIND PARK' },
+  BUS4_BESS: { x: 205, y: 342, shortLabel: 'BUS4 // BESS HUB' },
+  BUS5_AI_CAMPUS: { x: 715, y: 342, shortLabel: 'BUS5 // AI CAMPUS' },
 };
 
 function getLmpColor(lmp: number, status: string): { stroke: string; fill: string; text: string } {
@@ -156,15 +156,15 @@ export const NodalLmpTab: React.FC<NodalLmpTabProps> = ({
             </div>
             <div className="panel-body" style={{ padding: '10px 12px' }}>
               <svg
-                viewBox="0 0 860 390"
+                viewBox="0 0 920 430"
                 style={{ width: '100%', height: 'auto', display: 'block', background: '#080d11', border: '1px solid #1f2e3d' }}
               >
                 {/* Subtle Engineering Grid */}
-                {[80, 160, 240, 320].map((y) => (
-                  <line key={y} x1="0" y1={y} x2="860" y2={y} stroke="#111d27" strokeWidth="1" />
+                {[85, 170, 255, 340].map((y) => (
+                  <line key={y} x1="0" y1={y} x2="920" y2={y} stroke="#111d27" strokeWidth="1" />
                 ))}
-                {[140, 285, 430, 575, 720].map((x) => (
-                  <line key={x} x1={x} y1="0" x2={x} y2="390" stroke="#111d27" strokeWidth="1" />
+                {[150, 305, 460, 615, 770].map((x) => (
+                  <line key={x} x1={x} y1="0" x2={x} y2="430" stroke="#111d27" strokeWidth="1" />
                 ))}
 
                 {/* Corridor Ring Tie L6 (Solar -> AI Backup) */}
@@ -255,10 +255,10 @@ export const NodalLmpTab: React.FC<NodalLmpTabProps> = ({
                     >
                       {isSel && (
                         <rect
-                          x={pt.x - 94}
-                          y={pt.y - 46}
-                          width="188"
-                          height="92"
+                          x={pt.x - 88}
+                          y={pt.y - 44}
+                          width="176"
+                          height="88"
                           rx="6"
                           fill="none"
                           stroke="#e6eef5"
@@ -267,26 +267,26 @@ export const NodalLmpTab: React.FC<NodalLmpTabProps> = ({
                         />
                       )}
                       <rect
-                        x={pt.x - 88}
-                        y={pt.y - 40}
-                        width="176"
-                        height="80"
+                        x={pt.x - 82}
+                        y={pt.y - 38}
+                        width="164"
+                        height="76"
                         rx="4"
                         fill="#0f1720"
                         stroke={style.stroke}
                         strokeWidth="2"
                       />
                       <rect
-                        x={pt.x - 88}
-                        y={pt.y - 40}
-                        width="176"
+                        x={pt.x - 82}
+                        y={pt.y - 38}
+                        width="164"
                         height="20"
                         rx="4"
                         fill={style.fill}
                       />
                       <text
                         x={pt.x}
-                        y={pt.y - 26}
+                        y={pt.y - 24}
                         textAnchor="middle"
                         fill="#e6eef5"
                         fontFamily="JetBrains Mono"
@@ -301,7 +301,7 @@ export const NodalLmpTab: React.FC<NodalLmpTabProps> = ({
                         textAnchor="middle"
                         fill={style.text}
                         fontFamily="JetBrains Mono"
-                        fontSize="16"
+                        fontSize="15.5"
                         fontWeight="700"
                       >
                         {bus.totalLmpUsdPerMwh < 0 ? '-' : '+'}${Math.abs(bus.totalLmpUsdPerMwh).toFixed(2)}/MWh
@@ -312,7 +312,7 @@ export const NodalLmpTab: React.FC<NodalLmpTabProps> = ({
                         textAnchor="middle"
                         fill="#a6bacd"
                         fontFamily="JetBrains Mono"
-                        fontSize="9.2"
+                        fontSize="9"
                       >
                         {bus.curtailmentMw > 0.1
                           ? `CURTAILED: -${bus.curtailmentMw.toFixed(0)} MW`
@@ -324,7 +324,7 @@ export const NodalLmpTab: React.FC<NodalLmpTabProps> = ({
                         <g>
                           <rect
                             x={pt.x - 66}
-                            y={pt.y + 44}
+                            y={pt.y + 42}
                             width="132"
                             height="18"
                             rx="3"
@@ -334,7 +334,7 @@ export const NodalLmpTab: React.FC<NodalLmpTabProps> = ({
                           />
                           <text
                             x={pt.x}
-                            y={pt.y + 56}
+                            y={pt.y + 54}
                             textAnchor="middle"
                             fill="#67e8f9"
                             fontFamily="JetBrains Mono"

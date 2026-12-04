@@ -1,0 +1,297 @@
+openapi: 3.1.0
+info:
+  title: GridPulse VPP Kernel API
+  version: 1.0.0
+  description: >
+    Virtual Power Plant (VPP), 5-Bus Regional Microgrid Optimal Power Flow (DC-OPF/LODF),
+    Swing-Equation 50.00 Hz Frequency Control Twin, and Bellman Dynamic Programming 24-Hour
+    Duck-Curve BESS Arbitrage Optimizer (.NET 10 Minimal API).
+  contact:
+    name: Truong Van Tinh
+    url: https://github.com/tvt987/gridpulse-vpp-energy
+servers:
+  - url: http://localhost:8080
+    description: Local .NET 10 Container / Kestrel Runtime
+paths:
+  /health:
+    get:
+      operationId: getHealth
+      summary: Service health and IEEE 1547 / IEC 61850 standards metadata
+      responses:
+        '200':
+          description: Service is healthy
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                    example: healthy
+                  service:
+                    type: string
+                    example: gridpulse-kernel-dotnet
+                  nominalFrequencyHz:
+                    type: number
+                    example: 50.0
+                  standards:
+                    type: array
+                    items:
+                      type: string
+                  timestampUtc:
+                    type: string
+                    format: date-time
+
+  /api/v1/grid/simulate-swing:
+    post:
+      operationId: simulateSwing
+      summary: Simulate 50.00 Hz Swing-Equation frequency transient with BESS Synthetic Inertia & FCR
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SwingSimulationRequest'
+      responses:
+        '200':
+          description: Deterministic swing-equation telemetry series and stability verdict
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SwingSimulationResult'
+        '400':
+          description: Invalid simulation parameter
+
+  /api/v1/grid/dispatch-24h:
+    post:
+      operationId: optimizeDispatch24h
+      summary: Solve 24-hour Duck-Curve Economic Dispatch and cyclic BESS arbitrage via Bellman DP
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Dispatch24hRequest'
+      responses:
+        '200':
+          description: Globally optimal 24-hour charge/discharge schedule and CO2/profit metrics
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Dispatch24hResult'
+        '400':
+          description: Invalid BESS parameter
+
+  /api/v1/grid/n1-contingency:
+    post:
+      operationId: analyzeN1Contingency
+      summary: Evaluate N-1 transmission line trip thermal redistribution and FCR stabilization
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ContingencyRequest'
+      responses:
+        '200':
+          description: N-1 line loading table and without-BESS vs with-BESS frequency comparison
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ContingencyAnalysisResult'
+        '400':
+          description: Invalid contingency request
+
+components:
+  schemas:
+    DisturbanceType:
+      type: string
+      enum: [NONE, N1_TIELINE_TRIP, AI_LOAD_SURGE, SOLAR_CLOUD_FRONT, LOAD_REJECTION]
+
+    GridStabilityStatus:
+      type: string
+      enum: [NOMINAL, STABILIZED_FCR, FREQUENCY_WARNING, UFLS_TRIP, OVER_FREQ_TRIP]
+
+    SwingSimulationRequest:
+      type: object
+      properties:
+        solarPvMw: { type: number, default: 240.0 }
+        offshoreWindMw: { type: number, default: 260.0 }
+        gasPeakerMw: { type: number, default: 180.0 }
+        gasPeakerMaxMw: { type: number, default: 300.0 }
+        tieLineImportMw: { type: number, default: 120.0 }
+        baseLoadMw: { type: number, default: 650.0 }
+        aiDataCenterBaseMw: { type: number, default: 150.0 }
+        bessPowerRatingMw: { type: number, default: 300.0 }
+        bessCapacityMwh: { type: number, default: 600.0 }
+        bessInitialSocPct: { type: number, default: 72.0, minimum: 10.0, maximum: 95.0 }
+        bessFcrEnabled: { type: boolean, default: true }
+        bessSyntheticInertiaH: { type: number, default: 4.5 }
+        bessResponseTauSec: { type: number, default: 0.09 }
+        evV2gCapacityMw: { type: number, default: 60.0 }
+        evV2gEnabled: { type: boolean, default: true }
+        systemBaseMva: { type: number, default: 1000.0 }
+        synchronousInertiaH: { type: number, default: 3.6 }
+        dampingD: { type: number, default: 1.8 }
+        disturbanceType:
+          $ref: '#/components/schemas/DisturbanceType'
+        disturbanceMagnitudeMw: { type: number, default: 350.0 }
+        disturbanceStartSec: { type: number, default: 2.0 }
+        durationSec: { type: number, default: 20.0 }
+        timeStepSec: { type: number, default: 0.05 }
+
+    SwingTelemetryPoint:
+      type: object
+      properties:
+        timeSec: { type: number }
+        frequencyHz: { type: number }
+        rocofHzPerSec: { type: number }
+        mechanicalPowerMw: { type: number }
+        electricalLoadMw: { type: number }
+        bessOutputMw: { type: number }
+        evV2gOutputMw: { type: number }
+        gasGovernorMw: { type: number }
+        bessSocPct: { type: number }
+        effectiveInertiaH: { type: number }
+
+    SwingSimulationResult:
+      type: object
+      properties:
+        status:
+          $ref: '#/components/schemas/GridStabilityStatus'
+        nominalFrequencyHz: { type: number }
+        nadirFrequencyHz: { type: number }
+        zenithFrequencyHz: { type: number }
+        finalFrequencyHz: { type: number }
+        maxAbsRocofHzPerSec: { type: number }
+        uflsTriggered: { type: boolean }
+        overFreqTriggered: { type: boolean }
+        tripTimeSec: { type: ['number', 'null'] }
+        uflsLoadShedMw: { type: number }
+        peakBessDispatchMw: { type: number }
+        peakEvV2gDispatchMw: { type: number }
+        bessResponseTimeMs: { type: number }
+        initialBessSocPct: { type: number }
+        finalBessSocPct: { type: number }
+        minBessSocPct: { type: number }
+        maxBessSocPct: { type: number }
+        effectiveInertiaH: { type: number }
+        ieee1547Compliant: { type: boolean }
+        series:
+          type: array
+          items:
+            $ref: '#/components/schemas/SwingTelemetryPoint'
+
+    Dispatch24hRequest:
+      type: object
+      properties:
+        solarPeakMw: { type: number, default: 320.0 }
+        windBaseMw: { type: number, default: 180.0 }
+        baseLoadPeakMw: { type: number, default: 520.0 }
+        aiDataCenterMw: { type: number, default: 180.0 }
+        bessPowerMw: { type: number, default: 250.0 }
+        bessCapacityMwh: { type: number, default: 600.0 }
+        initialSocPct: { type: number, default: 45.0 }
+        minSocPct: { type: number, default: 10.0 }
+        maxSocPct: { type: number, default: 95.0 }
+        roundTripEfficiency: { type: number, default: 0.88 }
+
+    HourlyDispatchPoint:
+      type: object
+      properties:
+        hour: { type: integer }
+        label: { type: string }
+        grossLoadMw: { type: number }
+        solarMw: { type: number }
+        windMw: { type: number }
+        netLoadBeforeBessMw: { type: number }
+        netLoadAfterBessMw: { type: number }
+        lmpUsdPerMwh: { type: number }
+        bessPowerMw: { type: number }
+        bessSocPct: { type: number }
+        gasPeakerMw: { type: number }
+        hourlyRevenueUsd: { type: number }
+        co2AvoidedTonnes: { type: number }
+
+    Dispatch24hResult:
+      type: object
+      properties:
+        totalDailyProfitUsd: { type: number }
+        totalChargeCostUsd: { type: number }
+        totalDischargeRevenueUsd: { type: number }
+        totalEnergyChargedMwh: { type: number }
+        totalEnergyDischargedMwh: { type: number }
+        gasPeakerDisplacedMwh: { type: number }
+        co2AvoidedTonnes: { type: number }
+        peakNetLoadBeforeBessMw: { type: number }
+        peakNetLoadAfterBessMw: { type: number }
+        peakShavingMw: { type: number }
+        solarCurtailmentAvoidedMwh: { type: number }
+        minSocReachedPct: { type: number }
+        maxSocReachedPct: { type: number }
+        finalSocPct: { type: number }
+        schedule:
+          type: array
+          items:
+            $ref: '#/components/schemas/HourlyDispatchPoint'
+
+    ContingencyRequest:
+      type: object
+      properties:
+        trippedLineId: { type: string, default: L1_TIELINE_NORTH }
+        solarPvMw: { type: number, default: 240.0 }
+        offshoreWindMw: { type: number, default: 260.0 }
+        gasPeakerMw: { type: number, default: 180.0 }
+        tieLineImportMw: { type: number, default: 260.0 }
+        baseLoadMw: { type: number, default: 650.0 }
+        aiDataCenterMw: { type: number, default: 290.0 }
+        bessPowerRatingMw: { type: number, default: 300.0 }
+        bessCapacityMwh: { type: number, default: 600.0 }
+        bessInitialSocPct: { type: number, default: 72.0 }
+        bessFcrEnabled: { type: boolean, default: true }
+        evV2gEnabled: { type: boolean, default: true }
+
+    TransmissionLineState:
+      type: object
+      properties:
+        lineId: { type: string }
+        name: { type: string }
+        fromBus: { type: string }
+        toBus: { type: string }
+        capacityMw: { type: number }
+        preFaultFlowMw: { type: number }
+        postFaultFlowMw: { type: number }
+        loadingPct: { type: number }
+        isTripped: { type: boolean }
+        isOverloaded: { type: boolean }
+
+    ContingencyOutcomeSummary:
+      type: object
+      properties:
+        status:
+          $ref: '#/components/schemas/GridStabilityStatus'
+        nadirFrequencyHz: { type: number }
+        maxAbsRocofHzPerSec: { type: number }
+        uflsTriggered: { type: boolean }
+        peakBessDispatchMw: { type: number }
+        bessResponseTimeMs: { type: number }
+        ieee1547Compliant: { type: boolean }
+
+    ContingencyAnalysisResult:
+      type: object
+      properties:
+        trippedLineId: { type: string }
+        powerDeficitMw: { type: number }
+        maxLineLoadingPct: { type: number }
+        overloadedLineCount: { type: number }
+        lines:
+          type: array
+          items:
+            $ref: '#/components/schemas/TransmissionLineState'
+        withoutBess:
+          $ref: '#/components/schemas/ContingencyOutcomeSummary'
+        withBess:
+          $ref: '#/components/schemas/ContingencyOutcomeSummary'
+        activeSimulation:
+          $ref: '#/components/schemas/SwingSimulationResult'
+        recommendation: { type: string }

@@ -1,0 +1,88 @@
+using System.Net;
+using System.Net.Http.Json;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using GridPulse.Core.Models;
+using Microsoft.AspNetCore.Mvc.Testing;
+
+namespace GridPulse.Tests;
+
+public sealed class GridApiIntegrationTests : IClassFixture<WebApplicationFactory<Program>>
+{
+    private readonly HttpClient _client;
+    private readonly JsonSerializerOptions _jsonOptions = new(JsonSerializerDefaults.Web)
+    {
+        Converters = { new JsonStringEnumConverter() }
+    };
+
+    public GridApiIntegrationTests(WebApplicationFactory<Program> factory)
+    {
+        _client = factory.CreateClient();
+    }
+
+    [Fact]
+    public async Task HealthEndpoint_ReturnsHealthyWithStandardsMetadata()
+    {
+        var response = await _client.GetAsync("/health");
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+
+        var body = await response.Content.ReadAsStringAsync();
+        Assert.Contains("healthy", body);
+        Assert.Contains("gridpulse-kernel-dotnet", body);
+        Assert.Contains("IEEE 1547-2018", body);
+    }
+
+    [Fact]
+    public async Task SimulateSwingEndpoint_ReturnsValidPhysicsResult()
+    {
+        var payload = new SwingSimulationRequest(
+            DisturbanceType: DisturbanceType.AI_LOAD_SURGE,
+            DisturbanceMagnitudeMw: 350.0,
+            BessFcrEnabled: true
+        );
+
+        var response = await _client.PostAsJsonAsync("/api/v1/grid/simulate-swing", payload, _jsonOptions);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+
+        var result = await response.Content.ReadFromJsonAsync<SwingSimulationResult>(_jsonOptions);
+        Assert.NotNull(result);
+        Assert.False(result.UflsTriggered);
+        Assert.Equal(GridStabilityStatus.STABILIZED_FCR, result.Status);
+        Assert.True(result.Series.Count >= 100);
+    }
+
+    [Fact]
+    public async Task SimulateSwingEndpoint_RejectsNonPositiveSystemBaseMva()
+    {
+        var payload = new SwingSimulationRequest(SystemBaseMva: -50.0);
+        var response = await _client.PostAsJsonAsync("/api/v1/grid/simulate-swing", payload, _jsonOptions);
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task Dispatch24hEndpoint_ReturnsProfitableDuckCurveSchedule()
+    {
+        var payload = new Dispatch24hRequest(SolarPeakMw: 320.0, BessPowerMw: 250.0, BessCapacityMwh: 600.0);
+        var response = await _client.PostAsJsonAsync("/api/v1/grid/dispatch-24h", payload, _jsonOptions);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+
+        var result = await response.Content.ReadFromJsonAsync<Dispatch24hResult>(_jsonOptions);
+        Assert.NotNull(result);
+        Assert.Equal(24, result.Schedule.Count);
+        Assert.True(result.TotalDailyProfitUsd > 10000.0);
+    }
+
+    [Fact]
+    public async Task N1ContingencyEndpoint_ReturnsLinesAndComparisonSummary()
+    {
+        var payload = new ContingencyRequest(TrippedLineId: "L1_TIELINE_NORTH", BessFcrEnabled: true);
+        var response = await _client.PostAsJsonAsync("/api/v1/grid/n1-contingency", payload, _jsonOptions);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+
+        var result = await response.Content.ReadFromJsonAsync<ContingencyAnalysisResult>(_jsonOptions);
+        Assert.NotNull(result);
+        Assert.Equal(6, result.Lines.Count);
+        Assert.True(result.WithoutBess.UflsTriggered);
+        Assert.False(result.WithBess.UflsTriggered);
+    }
+}

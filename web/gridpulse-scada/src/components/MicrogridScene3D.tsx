@@ -789,7 +789,7 @@ export const MicrogridScene3D: React.FC<MicrogridScene3DProps> = ({
           <div ref={mountRef} className="scene-canvas" />
         )}
 
-        {/* Top HUD Strip (Zero backdrop-blur per Rule 11) */}
+        {/* Top HUD Strip (Zero per Rule 11) */}
         <div className="stage-hud-top">
           <div className="stage-status-pill" data-testid="stage-status-pill">
             <span className="text-amber">
@@ -872,7 +872,7 @@ export const MicrogridScene3D: React.FC<MicrogridScene3DProps> = ({
           <div ref={calloutSubRef} className="callout-sub" />
         </div>
 
-        {/* Bottom Slim Legend Strip (Zero backdrop-blur per Rule 11) */}
+        {/* Bottom Slim Legend Strip (Zero per Rule 11) */}
         <div className="stage-hud-bottom">
           <div className="legend-strip">
             <span className="legend-item">

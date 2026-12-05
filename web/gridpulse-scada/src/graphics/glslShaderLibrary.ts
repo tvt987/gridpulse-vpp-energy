@@ -186,36 +186,40 @@ export const WATER_FRESNEL_FRAGMENT_SHADER = /* glsl */ `
         float streakRange = max(ref.w * 28.0, 12.0);
         float vertLobe = exp(-fwd / streakRange) * smoothstep(0.0, 4.0, fwd);
         float shimmer = 0.65 + 0.35 * sin(vWorldPos.z * 0.9 + vWorldPos.x * 0.4 + uTime * 2.2 + float(i));
-        skylineRefl += uReflectorColors[i] * horizLobe * vertLobe * shimmer * (0.35 + 0.95 * uNightFactor);
+        skylineRefl += uReflectorColors[i] * horizLobe * vertLobe * shimmer * (0.22 + 0.42 * uNightFactor);
       }
     }
 
     // Water body absorption (shallow coastal / quay turquoise -> deep river indigo)
     float shoreDist = abs(vWorldPos.z - uShorelineZ);
-    float shallowMask = 1.0 - smoothstep(0.0, max(uShorelineWidth * 3.5, 1.0), shoreDist);
+    float shallowMask = uShorelineWidth > 0.05
+      ? (1.0 - smoothstep(0.0, max(uShorelineWidth * 3.5, 1.0), shoreDist))
+      : 0.18;
     vec3 waterBody = mix(uWaterDeepColor, uWaterShallowColor, shallowMask * 0.65 + (1.0 - fresnel) * 0.2);
 
     // GGX sun & moon specular glitter path (single-pass HDR sparkle)
     vec3 sunDir = normalize(uSunDirection);
     float sunVis = smoothstep(-0.04, 0.06, sunDir.y);
-    float sunTight = ggxSpecular(N, V, sunDir, 0.042);
-    float sunBroad = ggxSpecular(N, V, sunDir, 0.16);
-    vec3 sunGlitter = uSunColor * (sunTight * 1.45 + sunBroad * 0.55) * sunVis * uSpecularGlitter;
+    float sunTight = ggxSpecular(N, V, sunDir, 0.048);
+    float sunBroad = ggxSpecular(N, V, sunDir, 0.14);
+    vec3 sunGlitter = uSunColor * (sunTight * 0.95 + sunBroad * 0.28) * sunVis * uSpecularGlitter;
 
     vec3 moonDir = normalize(uMoonDirection);
     float moonTight = ggxSpecular(N, V, moonDir, 0.055);
-    float moonBroad = ggxSpecular(N, V, moonDir, 0.18);
-    vec3 moonGlitter = uMoonColor * (moonTight * 0.95 + moonBroad * 0.35) * uNightFactor * 0.9;
+    float moonBroad = ggxSpecular(N, V, moonDir, 0.15);
+    vec3 moonGlitter = uMoonColor * (moonTight * 0.45 + moonBroad * 0.16) * uNightFactor * 0.52;
 
-    // Shoreline quay & wake cellular lacy foam (2-octave fbm2)
+    // Shoreline quay & wake cellular lacy foam (2-octave fbm2; disabled when uShorelineWidth <= 0.05)
     float foamNoise = fbm2(vWorldPos.xz * 0.45 + vec2(t * 0.25, -t * 0.18));
-    float shoreBand = 1.0 - smoothstep(0.0, max(uShorelineWidth, 0.5), shoreDist);
+    float shoreBand = uShorelineWidth > 0.05
+      ? (1.0 - smoothstep(0.0, max(uShorelineWidth, 0.5), shoreDist))
+      : 0.0;
     float shoreFoam = smoothstep(0.36, 0.72, shoreBand * (0.65 + foamNoise * 0.65));
     float totalFoam = clamp(max(shoreFoam * 0.72, wakeFoam * (0.55 + foamNoise * 0.55)), 0.0, 1.0);
     vec3 foamColor = mix(uHorizonColor * 0.62 + vec3(0.35), vec3(0.95, 0.96, 0.98), 0.55 - 0.35 * uNightFactor);
 
-    vec3 color = mix(waterBody, skyRefl, clamp(fresnel * 1.12, 0.06, 0.96));
-    color += skylineRefl * (0.35 + 0.65 * fresnel);
+    vec3 color = mix(waterBody, skyRefl, clamp(fresnel * 0.88, 0.06, 0.82));
+    color += skylineRefl * (0.28 + 0.52 * fresnel);
     color += sunGlitter + moonGlitter;
     color = mix(color, foamColor, totalFoam);
 

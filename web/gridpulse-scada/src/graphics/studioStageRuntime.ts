@@ -440,6 +440,7 @@ export class StudioStageRuntime {
   private lastTimestampMs = 0;
   private elapsedSec = 0;
   private frameCounter = 0;
+  private warmupFramesRemaining = 2;
   private fpsEma = 60;
   private cpuFrameMsEma = 4.2;
   private slowFrameStreak = 0;
@@ -602,7 +603,9 @@ export class StudioStageRuntime {
       this.renderer.render(this.scene, this.camera);
     }
     const cpuMs = performance.now() - t0;
-    this.cpuFrameMsEma = this.cpuFrameMsEma * 0.8 + cpuMs * 0.2;
+    if (this.warmupFramesRemaining <= 0 && cpuMs > 0.05 && cpuMs < 60) {
+      this.cpuFrameMsEma = this.cpuFrameMsEma * 0.8 + cpuMs * 0.2;
+    }
     return this.publishTelemetrySnapshot();
   }
 
@@ -711,8 +714,11 @@ export class StudioStageRuntime {
       this.gl2.flush();
     }
 
-    if (cpuRenderMs > 0.05 && cpuRenderMs < 1000) {
-      this.cpuFrameMsEma = this.cpuFrameMsEma * 0.85 + cpuRenderMs * 0.15;
+    if (this.warmupFramesRemaining > 0) {
+      this.warmupFramesRemaining -= 1;
+    } else if (cpuRenderMs > 0.05 && cpuRenderMs < 1000) {
+      const sampleMs = Math.min(cpuRenderMs, 42.0);
+      this.cpuFrameMsEma = this.cpuFrameMsEma * 0.85 + sampleMs * 0.15;
     }
 
     if (rawDtMs > 0.5 && rawDtMs < 1000) {

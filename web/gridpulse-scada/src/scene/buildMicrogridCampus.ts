@@ -280,19 +280,20 @@ export function buildMicrogridCampus(
   waterGeo.rotateX(-Math.PI / 2);
   const waterMat = registry.track(
     createWaterFresnelMaterial({
-      waveScale: 0.26,
-      waveSpeed: 0.85,
-      shorelineZ: 10.5,
-      shorelineWidth: 2.8,
+      waveScale: 0.24,
+      waveSpeed: 0.82,
+      shorelineZ: -999.0,
+      shorelineWidth: 0.0,
       reflectors: [
-        { x: 15.5, z: -8.5, width: 2.2, heightWeight: 1.4, colorHex: '#d9ecff' },
-        { x: 19.0, z: -4.0, width: 2.2, heightWeight: 1.4, colorHex: '#d9ecff' },
-        { x: 16.0, z: 1.2, width: 2.2, heightWeight: 1.4, colorHex: '#d9ecff' },
-        { x: 19.6, z: 6.2, width: 2.2, heightWeight: 1.4, colorHex: '#d9ecff' },
-        { x: 4.8, z: 8.8, width: 5.0, heightWeight: 1.1, colorHex: '#10b981' },
+        { x: 13.6, z: -10.4, width: 1.0, heightWeight: 0.42, colorHex: '#6c88a8' },
+        { x: 17.6, z: -6.2, width: 1.0, heightWeight: 0.42, colorHex: '#6c88a8' },
+        { x: 14.2, z: -1.8, width: 1.0, heightWeight: 0.42, colorHex: '#6c88a8' },
+        { x: 18.2, z: 2.0, width: 1.0, heightWeight: 0.42, colorHex: '#6c88a8' },
+        { x: 4.8, z: 8.8, width: 3.2, heightWeight: 0.48, colorHex: '#10b981' },
       ],
     }),
   );
+  waterMat.uniforms.uSpecularGlitter.value = 0.48;
   const waterMesh = new THREE.Mesh(waterGeo, waterMat);
   waterMesh.position.set(48.0, WATER_LEVEL_Y, 0.0);
   root.add(waterMesh);
@@ -428,7 +429,7 @@ export function buildMicrogridCampus(
   gasStack.castShadow = true;
   root.add(gasStack);
 
-  // 345 kV North Disconnect Breaker Jaws + PlasmaSparkArcGLSL Electrical Arc!
+  // 345 kV North Disconnect Breaker Jaws + PlasmaSparkArcGLSL Electrical Arc (visible on fault only!)
   const arcGroup = new THREE.Group();
   arcGroup.position.set(0.0, subY + 5.25, -10.8);
   const arcGeo = registry.track(new THREE.PlaneGeometry(3.4, 1.35, 28, 4));
@@ -444,7 +445,17 @@ export function buildMicrogridCampus(
   const arcRibbonB = new THREE.Mesh(arcGeo, arcMat);
   arcRibbonB.rotation.x = Math.PI / 2;
   arcGroup.add(arcRibbonA, arcRibbonB);
+  arcGroup.visible = false;
   root.add(arcGroup);
+
+  // Grounded steel strobe-beacon assembly bolted directly onto the North Dead-End Portal crossarm
+  const deadEndY = sampleCoastalTerrainHeight(0.0, -9.8);
+  const beaconMast = new THREE.Mesh(
+    registry.track(new THREE.CylinderGeometry(0.06, 0.08, 0.72, 8)),
+    galvanizedSteelMat,
+  );
+  beaconMast.position.set(0.0, deadEndY + 5.78, -9.8);
+  root.add(beaconMast);
 
   const beaconMat = registry.track(
     new THREE.MeshStandardMaterial({
@@ -454,8 +465,12 @@ export function buildMicrogridCampus(
       roughness: 0.25,
     }),
   );
-  const beaconMesh = new THREE.Mesh(registry.track(new THREE.SphereGeometry(0.36, 12, 10)), beaconMat);
-  beaconMesh.position.set(0.0, subY + 6.35, -10.8);
+  const beaconMesh = new THREE.Mesh(
+    registry.track(new THREE.CylinderGeometry(0.18, 0.18, 0.3, 12)),
+    beaconMat,
+  );
+  beaconMesh.position.set(0.0, deadEndY + 6.24, -9.8);
+  beaconMesh.visible = false;
   root.add(beaconMesh);
 
   // Lattice Transmission Towers (packed into InstancedMesh for ultra-low draw calls!)
@@ -792,36 +807,38 @@ export function buildMicrogridCampus(
   standardBessCoolers.instanceMatrix.needsUpdate = true;
   root.add(standardBessBoxes, standardBessCoolers);
 
-  // VolumetricFieldGLSL Frequency-Droop Synthetic Inertia Aurora Dome & Ground Ring
+  // VolumetricFieldGLSL Frequency-Droop Synthetic Inertia Aurora Canopy & Ground Ring (framed neatly inside pad!)
   const auroraDomeGeo = registry.track(
-    new THREE.SphereGeometry(6.3, 28, 16, 0, Math.PI * 2, 0, Math.PI * 0.46),
+    new THREE.SphereGeometry(5.05, 28, 16, 0, Math.PI * 2, 0, Math.PI * 0.44),
   );
   const auroraDomeMat = registry.track(
     createVolumetricFieldMaterial({
       mode: 'fresnel-barrier',
       primaryColorHex: '#06b6d4',
-      accentColorHex: '#10b981',
-      opacity: 0.44,
+      accentColorHex: '#0d9488',
+      opacity: 0.24,
       additive: true,
     }),
   );
   const auroraDome = new THREE.Mesh(auroraDomeGeo, auroraDomeMat);
-  auroraDome.position.set(-8.2, bessY + 0.25, 9.2);
+  auroraDome.position.set(-8.2, bessY + 0.3, 9.2);
+  auroraDome.scale.set(1.06, 0.56, 0.88);
   root.add(auroraDome);
 
-  const auroraRingGeo = registry.track(new THREE.RingGeometry(5.6, 6.45, 42));
+  const auroraRingGeo = registry.track(new THREE.RingGeometry(4.65, 5.18, 42));
   auroraRingGeo.rotateX(-Math.PI / 2);
   const auroraRingMat = registry.track(
     createVolumetricFieldMaterial({
       mode: 'fresnel-barrier',
-      primaryColorHex: '#10b981',
-      accentColorHex: '#22d3ee',
-      opacity: 0.62,
+      primaryColorHex: '#06b6d4',
+      accentColorHex: '#10b981',
+      opacity: 0.38,
       additive: true,
     }),
   );
   const auroraRing = new THREE.Mesh(auroraRingGeo, auroraRingMat);
   auroraRing.position.set(-8.2, bessY + 0.34, 9.2);
+  auroraRing.scale.set(1.06, 1.0, 0.88);
   root.add(auroraRing);
 
   // -------------------------------------------------------------------------
@@ -907,7 +924,7 @@ export function buildMicrogridCampus(
     { id: 'L2_SOLAR_FEEDER', start: [-12.2, 3.6, -2.8], end: [-2.8, 4.4, -5.2], sag: 0.85, width: 0.19 },
     { id: 'L3_WIND_CABLE', start: [14.2, 4.8, -3.5], end: [3.2, 4.6, -5.2], sag: 0.92, width: 0.19 },
     { id: 'L4_BESS_DIRECT', start: [-4.4, 3.4, 9.0], end: [1.8, 3.6, 8.8], sag: 0.55, width: 0.21 },
-    { id: 'L5_AI_MAIN', start: [0.6, 4.6, -2.5], end: [4.2, 4.1, 5.4], sag: 0.95, width: 0.21 },
+    { id: 'L5_AI_MAIN', start: [2.6, 4.4, -3.2], end: [5.4, 3.9, 5.4], sag: 0.85, width: 0.19 },
     { id: 'L6_SOLAR_BACKUP', start: [-10.8, 3.2, 2.5], end: [1.9, 3.3, 6.5], sag: 1.05, width: 0.16 },
   ];
 
@@ -972,37 +989,42 @@ export function buildMicrogridCampus(
     treeCoords.push([tx, ty, tz]);
   }
 
-  const trunkGeo = registry.track(new THREE.CylinderGeometry(0.12, 0.2, 1.35, 6));
+  const trunkGeo = registry.track(new THREE.CylinderGeometry(0.11, 0.19, 1.2, 6));
   const trunkMat = registry.track(
-    new THREE.MeshStandardMaterial({ color: 0x4b3c2f, roughness: 0.9, metalness: 0.02 }),
+    new THREE.MeshStandardMaterial({ color: 0x3f362d, roughness: 0.94, metalness: 0.02 }),
   );
-  const crownGeo = registry.track(new THREE.ConeGeometry(1.05, 1.75, 7));
+  // Rule 8: Smoothly subdivided organic coastal cypress/eucalyptus clumps (ZERO flat triangles!)
+  const crownGeo = registry.track(new THREE.SphereGeometry(0.84, 10, 8));
   const crownMat = registry.track(
-    new THREE.MeshStandardMaterial({ color: 0x2e5840, roughness: 0.84, metalness: 0.04 }),
+    new THREE.MeshStandardMaterial({ color: 0x2c423a, roughness: 0.92, metalness: 0.02 }),
   );
 
   const trunks = new THREE.InstancedMesh(trunkGeo, trunkMat, treeCoords.length);
-  const crowns = new THREE.InstancedMesh(crownGeo, crownMat, treeCoords.length * 3);
+  const crowns = new THREE.InstancedMesh(crownGeo, crownMat, treeCoords.length * 4);
   let cCrownIdx = 0;
   for (let i = 0; i < treeCoords.length; i++) {
     const [tx, ty, tz] = treeCoords[i];
-    const scale = 0.88 + ((i * 37) % 10) * 0.06;
-    dummy.position.set(tx, ty + 0.62 * scale, tz);
+    const scale = 0.72 + ((i * 37) % 10) * 0.055;
+    dummy.position.set(tx, ty + 0.48 * scale, tz);
     dummy.rotation.set(0, i * 1.1, 0);
     dummy.scale.set(scale, scale, scale);
     dummy.updateMatrix();
     trunks.setMatrixAt(i, dummy.matrix);
 
-    // 3 stacked tapered evergreen pine tiers per conifer (Rule 8 volumetric multi-tier)
-    const tiers: ReadonlyArray<readonly [number, number, number, number]> = [
-      [0.0, 1.65, 0.0, 1.1],
-      [0.06, 2.45, -0.04, 0.82],
-      [-0.04, 3.15, 0.05, 0.56],
+    // 4 asymmetrically jittered organic multi-clump canopy lobes per tree
+    const ang = i * 1.618;
+    const ca = Math.cos(ang);
+    const sa = Math.sin(ang);
+    const clumps: ReadonlyArray<readonly [number, number, number, number, number]> = [
+      [0.0, 1.32, 0.0, 1.18, 0.78],
+      [0.52 * ca, 1.56, 0.52 * sa, 0.88, 0.72],
+      [-0.46 * sa, 1.68, 0.46 * ca, 0.82, 0.7],
+      [0.12 * ca, 2.02, -0.14 * sa, 0.66, 0.68],
     ];
-    for (const [ox, oy, oz, rScale] of tiers) {
+    for (const [ox, oy, oz, rxz, ry] of clumps) {
       dummy.position.set(tx + ox * scale, ty + oy * scale, tz + oz * scale);
-      dummy.rotation.set(0, 0.65 * i + oy, 0);
-      dummy.scale.set(scale * rScale, scale * rScale, scale * rScale);
+      dummy.rotation.set(0.12 * i, 0.7 * i, 0.1 * i);
+      dummy.scale.set(scale * rxz, scale * ry, scale * rxz * 0.94);
       dummy.updateMatrix();
       crowns.setMatrixAt(cCrownIdx++, dummy.matrix);
     }

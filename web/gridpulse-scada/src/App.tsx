@@ -44,10 +44,10 @@ const DIURNAL_PRESETS: ReadonlyArray<{
   readonly en: string;
   readonly vi: string;
 }> = [
-  { hour: 6.25, timeText: '06:15', en: 'Dawn', vi: 'Sang' },
-  { hour: 12.5, timeText: '12:30', en: 'Noon', vi: 'Trua' },
-  { hour: 17.75, timeText: '17:45', en: 'Dusk', vi: 'Chieu' },
-  { hour: 21.0, timeText: '21:00', en: 'Night', vi: 'Dem' },
+  { hour: 6.25, timeText: '06:15', en: 'Dawn', vi: 'Sáng' },
+  { hour: 12.5, timeText: '12:30', en: 'Noon', vi: 'Trưa' },
+  { hour: 17.75, timeText: '17:45', en: 'Dusk', vi: 'Chiều' },
+  { hour: 21.0, timeText: '21:00', en: 'Night', vi: 'Đêm' },
 ];
 
 const StageSkeleton: React.FC<{ label: string; height?: number }> = ({ label, height = 640 }) => (
@@ -74,8 +74,16 @@ export const App: React.FC = () => {
   const [stagePaused, setStagePaused] = useState(false);
   const [cameraResetTick, setCameraResetTick] = useState(0);
   const [showShortcuts, setShowShortcuts] = useState(false);
+  const [deepMounted, setDeepMounted] = useState(false);
   const [activePresetId, setActivePresetId] = useState<string>('NOMINAL_BALANCED');
   const [trippedLineId, setTrippedLineId] = useState<string | null>(null);
+
+  // Defer below-the-fold deep workbench chunk hydration slightly after initial hero paint
+  // so T=0 fires strictly <= 4 JS fetches (index, react, three, graphics-aaa) with zero socket backlog.
+  useEffect(() => {
+    const timerId = window.setTimeout(() => setDeepMounted(true), 240);
+    return () => window.clearTimeout(timerId);
+  }, []);
 
   const t = TRANSLATIONS[locale];
 
@@ -122,14 +130,21 @@ export const App: React.FC = () => {
     if (trippedLineId) {
       return contingencyAnalysis.lines;
     }
-    const surgeMw = swingReq.disturbanceType === 'AI_LOAD_SURGE' ? swingReq.disturbanceMagnitudeMw : 0;
+    const aiTotal =
+      swingReq.aiDataCenterBaseMw +
+      (swingReq.disturbanceType === 'AI_LOAD_SURGE' ? swingReq.disturbanceMagnitudeMw : 0);
     const bessInject = swingReq.bessFcrEnabled ? Math.max(0, simulation.peakBessDispatchMw) : 0;
+    const l4Flow = Math.max(45, 65 + bessInject * 0.85);
+    const l6Flow = Math.max(20, swingReq.solarPvMw * 0.28);
     return contingencyAnalysis.lines.map((line) => {
       let flow = line.preFaultFlowMw;
       if (line.lineId === 'L5_AI_MAIN') {
-        flow = Math.max(60, line.preFaultFlowMw + surgeMw * 0.45 - bessInject * 0.45);
+        // BUS5 AI Data Center feeder carries AI demand net of local BESS (L4) & solar ring tie (L6)
+        flow = Math.max(80, aiTotal - l4Flow - l6Flow);
       } else if (line.lineId === 'L4_BESS_DIRECT') {
-        flow = Math.max(30, line.preFaultFlowMw + bessInject * 0.8);
+        flow = l4Flow;
+      } else if (line.lineId === 'L6_SOLAR_BACKUP') {
+        flow = l6Flow;
       }
       const loadingPct = Math.round((flow / line.capacityMw) * 1000) / 10;
       return {
@@ -670,28 +685,32 @@ export const App: React.FC = () => {
         </aside>
       </main>
 
-      {/* BELOW THE FOLD: Single Unified Lazy Workbench Chunk (`workbench-deep`, Rule 5) */}
-      <Suspense fallback={<StageSkeleton label={t.loadingModule} height={340} />}>
-        <WorkbenchDeep
-          activeLab={activeLab}
-          onSelectLab={setActiveLab}
-          locale={locale}
-          swingReq={swingReq}
-          simulation={simulation}
-          unprotectedBaseline={unprotectedBaseline}
-          activeLines={activeLines}
-          trippedLineId={trippedLineId}
-          bessThermal={bessThermal}
-          meritOrder={meritOrder}
-          dispatchReq={dispatchReq}
-          onChangeDispatchReq={(partial) => setDispatchReq((prev) => ({ ...prev, ...partial }))}
-          v2gReq={v2gReq}
-          onChangeV2gReq={(partial) => setV2gReq((prev) => ({ ...prev, ...partial }))}
-          onApplyFullV2gReq={(next) => setV2gReq(next)}
-          nodalReq={nodalReq}
-          onChangeNodalReq={(partial) => setNodalReq((prev) => ({ ...prev, ...partial }))}
-        />
-      </Suspense>
+      {/* BELOW THE FOLD: Single Unified Lazy Workbench Chunk (`workbench-deep`, deferred post-hero) */}
+      {deepMounted ? (
+        <Suspense fallback={<StageSkeleton label={t.loadingModule} height={340} />}>
+          <WorkbenchDeep
+            activeLab={activeLab}
+            onSelectLab={setActiveLab}
+            locale={locale}
+            swingReq={swingReq}
+            simulation={simulation}
+            unprotectedBaseline={unprotectedBaseline}
+            activeLines={activeLines}
+            trippedLineId={trippedLineId}
+            bessThermal={bessThermal}
+            meritOrder={meritOrder}
+            dispatchReq={dispatchReq}
+            onChangeDispatchReq={(partial) => setDispatchReq((prev) => ({ ...prev, ...partial }))}
+            v2gReq={v2gReq}
+            onChangeV2gReq={(partial) => setV2gReq((prev) => ({ ...prev, ...partial }))}
+            onApplyFullV2gReq={(next) => setV2gReq(next)}
+            nodalReq={nodalReq}
+            onChangeNodalReq={(partial) => setNodalReq((prev) => ({ ...prev, ...partial }))}
+          />
+        </Suspense>
+      ) : (
+        <StageSkeleton label={t.loadingModule} height={340} />
+      )}
 
       <footer className="scada-footer">
         <span>{t.footerLeft}</span>

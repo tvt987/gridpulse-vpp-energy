@@ -538,27 +538,19 @@ export const MicrogridScene3D: React.FC<MicrogridScene3DProps> = ({
 
       const l1Tripped = s.lines.some((l) => l.lineId === 'L1_TIELINE_NORTH' && l.isTripped);
       const anyFault = l1Tripped || s.simulation.uflsTriggered || s.simulation.overFreqTriggered;
-      const arcIntensity = l1Tripped
-        ? 1.55
-        : s.simulation.uflsTriggered
-          ? 1.15
-          : s.islandBlackStartActive
-            ? 0.85
-            : 0.24;
-      const arcHex = l1Tripped
-        ? '#f97316'
-        : s.simulation.uflsTriggered
-          ? '#ef4444'
-          : s.islandBlackStartActive
-            ? '#a78bfa'
-            : '#38bdf8';
-      updatePlasmaSparkArcUniforms(handles.arcMat, simElapsed, arcIntensity, arcHex);
-      handles.arcGroup.scale.setScalar(l1Tripped ? 1.38 : 0.92);
+      const showArc = l1Tripped || s.simulation.uflsTriggered;
+      handles.arcGroup.visible = showArc;
+      if (showArc) {
+        const arcIntensity = l1Tripped ? 1.55 : 1.15;
+        const arcHex = l1Tripped ? '#f97316' : '#ef4444';
+        updatePlasmaSparkArcUniforms(handles.arcMat, simElapsed, arcIntensity, arcHex);
+        handles.arcGroup.scale.setScalar(l1Tripped ? 1.38 : 1.05);
+      }
 
       handles.beaconMesh.visible = anyFault || s.islandBlackStartActive;
       handles.beaconMat.color.setHex(s.islandBlackStartActive && !anyFault ? 0xa78bfa : 0xef4444);
       handles.beaconMat.emissive.setHex(s.islandBlackStartActive && !anyFault ? 0xa78bfa : 0xef4444);
-      handles.beaconMat.emissiveIntensity = 0.65 + (reducedMotion ? 0.6 : Math.abs(Math.sin(simElapsed * 10.0)) * 1.4);
+      handles.beaconMat.emissiveIntensity = 0.7 + (reducedMotion ? 0.6 : Math.abs(Math.sin(simElapsed * 10.0)) * 1.4);
 
       const peakBess = s.simulation.peakBessDispatchMw;
       const isFcrActive = s.bessFcrEnabled && Math.abs(peakBess) > 15;
@@ -567,46 +559,47 @@ export const MicrogridScene3D: React.FC<MicrogridScene3DProps> = ({
         bar.scale.x = dampValue(bar.scale.x, socScale, 8.0, dt);
       }
 
+      const nightDamp = 1.0 - lastAtmosphere.nightFactor * 0.35;
       if (s.islandBlackStartActive) {
         handles.bessLedMat.color.setHex(0xa78bfa);
         handles.bessLedMat.emissive.setHex(0xa78bfa);
-        handles.bessLedMat.emissiveIntensity = 1.25;
-        colPrimary.set('#8b5cf6');
-        colAccent.set('#fbbf24');
-        handles.auroraDomeMat.uniforms.uOpacity.value = 0.56;
-        handles.auroraRingMat.uniforms.uOpacity.value = 0.78;
+        handles.bessLedMat.emissiveIntensity = 1.2;
+        colPrimary.set('#7c3aed');
+        colAccent.set('#d97706');
+        handles.auroraDomeMat.uniforms.uOpacity.value = (s.bessCutaway ? 0.06 : 0.24) * nightDamp;
+        handles.auroraRingMat.uniforms.uOpacity.value = 0.48 * nightDamp;
       } else if (s.simulation.uflsTriggered) {
         handles.bessLedMat.color.setHex(0xef4444);
         handles.bessLedMat.emissive.setHex(0xef4444);
         handles.bessLedMat.emissiveIntensity = 1.15;
-        colPrimary.set('#ef4444');
-        colAccent.set('#f97316');
-        handles.auroraDomeMat.uniforms.uOpacity.value = 0.52;
-        handles.auroraRingMat.uniforms.uOpacity.value = 0.76;
+        colPrimary.set('#dc2626');
+        colAccent.set('#ea580c');
+        handles.auroraDomeMat.uniforms.uOpacity.value = (s.bessCutaway ? 0.06 : 0.24) * nightDamp;
+        handles.auroraRingMat.uniforms.uOpacity.value = 0.48 * nightDamp;
       } else if (isFcrActive) {
         handles.bessLedMat.color.setHex(peakBess > 0 ? 0x06b6d4 : 0x10b981);
         handles.bessLedMat.emissive.setHex(peakBess > 0 ? 0x06b6d4 : 0x10b981);
-        handles.bessLedMat.emissiveIntensity = 1.35 + (reducedMotion ? 0.15 : Math.sin(simElapsed * 7.0) * 0.35);
-        colPrimary.set(peakBess > 0 ? '#06b6d4' : '#10b981');
-        colAccent.set('#6ee7b7');
-        handles.auroraDomeMat.uniforms.uOpacity.value = s.bessCutaway ? 0.08 : 0.42;
-        handles.auroraRingMat.uniforms.uOpacity.value = s.bessCutaway ? 0.35 : 0.72;
+        handles.bessLedMat.emissiveIntensity = 1.2 + (reducedMotion ? 0.15 : Math.sin(simElapsed * 7.0) * 0.28);
+        colPrimary.set(peakBess > 0 ? '#0891b2' : '#059669');
+        colAccent.set('#22d3ee');
+        handles.auroraDomeMat.uniforms.uOpacity.value = (s.bessCutaway ? 0.06 : 0.22) * nightDamp;
+        handles.auroraRingMat.uniforms.uOpacity.value = (s.bessCutaway ? 0.24 : 0.42) * nightDamp;
       } else if (!s.bessFcrEnabled) {
         handles.bessLedMat.color.setHex(0x475569);
         handles.bessLedMat.emissive.setHex(0x1e293b);
         handles.bessLedMat.emissiveIntensity = 0.2;
         colPrimary.set('#334155');
-        colAccent.set('#64748b');
-        handles.auroraDomeMat.uniforms.uOpacity.value = s.bessCutaway ? 0.06 : 0.12;
-        handles.auroraRingMat.uniforms.uOpacity.value = 0.2;
+        colAccent.set('#475569');
+        handles.auroraDomeMat.uniforms.uOpacity.value = 0.05;
+        handles.auroraRingMat.uniforms.uOpacity.value = 0.14;
       } else {
         handles.bessLedMat.color.setHex(0x06b6d4);
         handles.bessLedMat.emissive.setHex(0x06b6d4);
         handles.bessLedMat.emissiveIntensity = 0.72;
-        colPrimary.set('#06b6d4');
-        colAccent.set('#10b981');
-        handles.auroraDomeMat.uniforms.uOpacity.value = s.bessCutaway ? 0.08 : 0.3;
-        handles.auroraRingMat.uniforms.uOpacity.value = s.bessCutaway ? 0.3 : 0.48;
+        colPrimary.set('#0891b2');
+        colAccent.set('#059669');
+        handles.auroraDomeMat.uniforms.uOpacity.value = (s.bessCutaway ? 0.06 : 0.18) * nightDamp;
+        handles.auroraRingMat.uniforms.uOpacity.value = (s.bessCutaway ? 0.22 : 0.34) * nightDamp;
       }
 
       (handles.auroraDomeMat.uniforms.uPrimaryColor.value as THREE.Color).copy(colPrimary);
@@ -758,28 +751,28 @@ export const MicrogridScene3D: React.FC<MicrogridScene3DProps> = ({
   }, []);
 
   const camButtons: ReadonlyArray<{ readonly id: CameraMode; readonly label: string }> = [
-    { id: 'HERO', label: locale === 'VI' ? 'Toan Canh' : 'Campus' },
+    { id: 'HERO', label: locale === 'VI' ? 'Toàn Cảnh' : 'Campus' },
     { id: 'SWITCHYARD', label: '345kV' },
     { id: 'BESS', label: 'BESS' },
     { id: 'AI_CAMPUS', label: 'AI DC' },
-    { id: 'TOP', label: locale === 'VI' ? 'Tren Cao' : 'Top' },
+    { id: 'TOP', label: locale === 'VI' ? 'Trên Cao' : 'Top' },
   ];
 
   const skyPeriodLabel =
     diurnalHour < 8.5
       ? locale === 'VI'
-        ? 'BINH MINH'
+        ? 'BÌNH MINH'
         : 'DAWN'
       : diurnalHour < 15.25
         ? locale === 'VI'
-          ? 'TRUA'
+          ? 'TRƯA'
           : 'NOON'
         : diurnalHour < 18.75
           ? locale === 'VI'
-            ? 'HOANG HON'
+            ? 'HOÀNG HÔN'
             : 'DUSK'
           : locale === 'VI'
-            ? 'DEM'
+            ? 'ĐÊM'
             : 'NIGHT';
 
   return (
@@ -833,7 +826,7 @@ export const MicrogridScene3D: React.FC<MicrogridScene3DProps> = ({
               onClick={onToggleCutaway}
               data-testid="bess-cutaway-btn"
             >
-              {locale === 'VI' ? 'Cat BESS' : 'BESS Cutaway'}
+              {locale === 'VI' ? 'Cắt BESS' : 'BESS Cutaway'}
             </button>
             <button
               type="button"

@@ -193,4 +193,46 @@ public sealed class GridApiIntegrationTests : IClassFixture<WebApplicationFactor
         var response = await _client.PostAsJsonAsync("/api/v1/grid/nodal-lmp", payload, _jsonOptions);
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
     }
+
+    [Fact]
+    public async Task BessThermalEndpoint_EvaluatesNominalAndDeratingRegimes()
+    {
+        var payload = new BessThermalRequest(
+            DispatchPowerMw: 240.0,
+            BessCapacityMwh: 600.0,
+            SocPct: 68.0,
+            AmbientTempC: 26.0,
+            ChillerCoolingKw: 12000.0,
+            EventDurationSec: 120.0
+        );
+        var response = await _client.PostAsJsonAsync("/api/v1/grid/bess-thermal", payload, _jsonOptions);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+
+        var result = await response.Content.ReadFromJsonAsync<BessThermalResult>(_jsonOptions);
+        Assert.NotNull(result);
+        Assert.Equal(0.4, result.CRate, 3);
+        Assert.Equal(BessThermalStatus.NOMINAL, result.Status);
+        Assert.Equal(1.0, result.DerateFactor, 3);
+    }
+
+    [Fact]
+    public async Task MeritOrderEndpoint_ClearsMarginalPriceAndPositiveArbitragePnl()
+    {
+        var payload = new MeritOrderDispatchRequest(
+            DemandMw: 800.0,
+            SolarAvailMw: 240.0,
+            WindAvailMw: 260.0,
+            BessAvailMw: 250.0,
+            TieLineAvailMw: 180.0,
+            GasPeakerAvailMw: 300.0
+        );
+        var response = await _client.PostAsJsonAsync("/api/v1/grid/merit-order", payload, _jsonOptions);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+
+        var result = await response.Content.ReadFromJsonAsync<MeritOrderDispatchResult>(_jsonOptions);
+        Assert.NotNull(result);
+        Assert.Equal(5, result.Stack.Count);
+        Assert.Equal(800.0, result.ServedDemandMw, 2);
+        Assert.True(result.AnnualizedArbitragePnlUsd > 0.0);
+    }
 }

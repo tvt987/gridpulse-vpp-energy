@@ -1626,4 +1626,272 @@ export function buildIso15118BlackStartPayload(
   };
 }
 
+export type BessThermalStatus = 'NOMINAL' | 'DERATING' | 'THERMAL_TRIP';
+
+export interface BessThermalRequest {
+  dispatchPowerMw: number;
+  bessCapacityMwh: number;
+  socPct: number;
+  ambientTempC: number;
+  chillerCoolingKw: number;
+  eventDurationSec: number;
+}
+
+export interface BessThermalResult {
+  socPct: number;
+  cRate: number;
+  powerLossMw: number;
+  heatGenerationKw: number;
+  effectiveCoolingKw: number;
+  peakCellTempC: number;
+  coolantDeltaTC: number;
+  derateFactor: number;
+  arrheniusWearMultiplier: number;
+  status: BessThermalStatus;
+}
+
+export const DEFAULT_BESS_THERMAL_REQUEST: BessThermalRequest = {
+  dispatchPowerMw: 240.0,
+  bessCapacityMwh: 600.0,
+  socPct: 72.0,
+  ambientTempC: 28.0,
+  chillerCoolingKw: 12000.0,
+  eventDurationSec: 120.0,
+};
+
+function roundAway(v: number, decimals: number): number {
+  const factor = Math.pow(10, decimals);
+  const sign = v < 0 ? -1 : 1;
+  return (sign * Math.round(Math.abs(v) * factor + 1e-12)) / factor;
+}
+
+export function evaluateBessThermal(partial?: Partial<BessThermalRequest>): BessThermalResult {
+  const req: BessThermalRequest = { ...DEFAULT_BESS_THERMAL_REQUEST, ...partial };
+  const soc = clamp(req.socPct, GRID_CONSTANTS.MIN_SOC_PCT, GRID_CONSTANTS.MAX_SOC_PCT);
+  const capMwh = Math.max(1.0, req.bessCapacityMwh);
+  const absPowerMw = Math.abs(req.dispatchPowerMw);
+  const cRate = absPowerMw / capMwh;
+
+  const eta =
+    req.dispatchPowerMw >= 0.0
+      ? GRID_CONSTANTS.BESS_DISCHARGE_EFFICIENCY
+      : GRID_CONSTANTS.BESS_CHARGE_EFFICIENCY;
+
+  const powerLossMw =
+    req.dispatchPowerMw >= 0.0 ? absPowerMw * (1.0 / eta - 1.0) : absPowerMw * (1.0 - eta);
+
+  const heatGenKw = powerLossMw * 1000.0 * (1.0 + 0.42 * cRate);
+  const chillerCapKw = Math.max(0.0, req.chillerCoolingKw);
+  const effectiveCoolingKw = Math.min(heatGenKw * 0.82, chillerCapKw);
+  const netHeatKw = Math.max(0.0, heatGenKw - effectiveCoolingKw);
+
+  const durationSec = clamp(req.eventDurationSec, 5.0, 3600.0);
+  const thermalResCPerKw = 0.14 / capMwh;
+  const steadyRiseC = netHeatKw * thermalResCPerKw + cRate * 4.8;
+  const transientFactor = 1.0 - Math.exp(-durationSec / 240.0);
+  const peakCellTempC = req.ambientTempC + steadyRiseC * (0.35 + 0.65 * transientFactor);
+  const coolantDeltaTC = clamp((effectiveCoolingKw + netHeatKw * 0.35) / Math.max(120.0, capMwh * 2.2), 0.0, 18.0);
+
+  let derateFactor: number;
+  let status: BessThermalStatus;
+  if (peakCellTempC <= 42.0) {
+    derateFactor = 1.0;
+    status = 'NOMINAL';
+  } else if (peakCellTempC < 52.0) {
+    derateFactor = clamp(1.0 - (peakCellTempC - 42.0) * 0.06, 0.4, 1.0);
+    status = 'DERATING';
+  } else {
+    derateFactor = 0.0;
+    status = 'THERMAL_TRIP';
+  }
+
+  const arrheniusWear = Math.exp(0.032 * Math.max(0.0, peakCellTempC - 25.0));
+
+  return {
+    socPct: roundAway(soc, 2),
+    cRate: roundAway(cRate, 3),
+    powerLossMw: roundAway(powerLossMw, 3),
+    heatGenerationKw: roundAway(heatGenKw, 1),
+    effectiveCoolingKw: roundAway(effectiveCoolingKw, 1),
+    peakCellTempC: roundAway(peakCellTempC, 2),
+    coolantDeltaTC: roundAway(coolantDeltaTC, 2),
+    derateFactor: roundAway(derateFactor, 3),
+    arrheniusWearMultiplier: roundAway(arrheniusWear, 3),
+    status,
+  };
+}
+
+export interface MeritOrderDispatchRequest {
+  demandMw: number;
+  solarAvailMw: number;
+  windAvailMw: number;
+  bessAvailMw: number;
+  tieLineAvailMw: number;
+  gasPeakerAvailMw: number;
+  gasMarginalCostUsd: number;
+  bessLcosUsd: number;
+  dailyArbitrageProfitUsd: number;
+  bessCapexMillionUsd: number;
+}
+
+export interface MeritOrderUnitDispatch {
+  unitId: string;
+  label: string;
+  availableMw: number;
+  dispatchedMw: number;
+  marginalCostUsdPerMwh: number;
+  hourlyCostUsd: number;
+  carbonTonnes: number;
+  utilizationPct: number;
+}
+
+export interface MeritOrderDispatchResult {
+  demandMw: number;
+  servedDemandMw: number;
+  unservedDemandMw: number;
+  clearingPriceUsdPerMwh: number;
+  blendedLcoeUsdPerMwh: number;
+  renewableSharePct: number;
+  totalHourlyCostUsd: number;
+  hourlyCarbonTonnes: number;
+  annualizedArbitragePnlUsd: number;
+  simplePaybackYears: number;
+  stack: MeritOrderUnitDispatch[];
+}
+
+export const DEFAULT_MERIT_ORDER_REQUEST: MeritOrderDispatchRequest = {
+  demandMw: 800.0,
+  solarAvailMw: 240.0,
+  windAvailMw: 260.0,
+  bessAvailMw: 250.0,
+  tieLineAvailMw: 180.0,
+  gasPeakerAvailMw: 300.0,
+  gasMarginalCostUsd: 118.0,
+  bessLcosUsd: 64.0,
+  dailyArbitrageProfitUsd: 28500.0,
+  bessCapexMillionUsd: 180.0,
+};
+
+export function evaluateMeritOrderDispatch(
+  partial?: Partial<MeritOrderDispatchRequest>
+): MeritOrderDispatchResult {
+  const req: MeritOrderDispatchRequest = { ...DEFAULT_MERIT_ORDER_REQUEST, ...partial };
+  const demandMw = Math.max(0.0, req.demandMw);
+  const bessLcos = clamp(req.bessLcosUsd, 25.0, 220.0);
+  const gasCost = clamp(req.gasMarginalCostUsd, 40.0, 320.0);
+
+  const rawUnits = [
+    { id: 'SOLAR_PV', label: 'Utility Solar PV (BUS2)', avail: Math.max(0.0, req.solarAvailMw), mc: 24.0, ci: 0.0, ren: true, idx: 0 },
+    { id: 'OFFSHORE_WIND', label: 'Offshore Wind Park (BUS3)', avail: Math.max(0.0, req.windAvailMw), mc: 38.0, ci: 0.0, ren: true, idx: 1 },
+    { id: 'MEGAPACK_BESS', label: 'Megapack BESS LCOS (BUS4)', avail: Math.max(0.0, req.bessAvailMw), mc: bessLcos, ci: 0.0, ren: false, idx: 2 },
+    { id: 'TIELINE_IMPORT', label: '345kV North Tie-Line (L1)', avail: Math.max(0.0, req.tieLineAvailMw), mc: 78.0, ci: 0.19, ren: false, idx: 3 },
+    { id: 'GAS_PEAKER_OCGT', label: 'OCGT Gas Peaker (BUS1)', avail: Math.max(0.0, req.gasPeakerAvailMw), mc: gasCost, ci: GRID_CONSTANTS.GAS_CARBON_INTENSITY_TONNES_PER_MWH, ren: false, idx: 4 },
+  ];
+
+  const ordered = [...rawUnits].sort((a, b) => (a.mc !== b.mc ? a.mc - b.mc : a.idx - b.idx));
+
+  let remaining = demandMw;
+  let servedMw = 0.0;
+  let renewableMw = 0.0;
+  let totalHourlyCostUsd = 0.0;
+  let hourlyCarbonTonnes = 0.0;
+  let clearingPriceUsd = 0.0;
+
+  const stack: MeritOrderUnitDispatch[] = ordered.map((u) => {
+    const dispatched = Math.min(remaining, u.avail);
+    remaining -= dispatched;
+    servedMw += dispatched;
+    if (u.ren) renewableMw += dispatched;
+    const unitCost = dispatched * u.mc;
+    totalHourlyCostUsd += unitCost;
+    hourlyCarbonTonnes += dispatched * u.ci;
+    if (dispatched > 1e-6) {
+      clearingPriceUsd = u.mc;
+    }
+    return {
+      unitId: u.id,
+      label: u.label,
+      availableMw: roundAway(u.avail, 1),
+      dispatchedMw: roundAway(dispatched, 1),
+      marginalCostUsdPerMwh: roundAway(u.mc, 2),
+      hourlyCostUsd: roundAway(unitCost, 2),
+      carbonTonnes: roundAway(dispatched * u.ci, 2),
+      utilizationPct: u.avail > 1e-6 ? roundAway((dispatched / u.avail) * 100.0, 1) : 0.0,
+    };
+  });
+
+  const blendedLcoe = servedMw > 1e-6 ? totalHourlyCostUsd / servedMw : 0.0;
+  const renewableShare = servedMw > 1e-6 ? (renewableMw / servedMw) * 100.0 : 0.0;
+  const dailyProfit = Math.max(0.0, req.dailyArbitrageProfitUsd);
+  const annualizedPnl = dailyProfit * 340.0;
+  const capexUsd = Math.max(1.0, req.bessCapexMillionUsd) * 1_000_000.0;
+  const paybackYears = annualizedPnl > 1.0 ? capexUsd / annualizedPnl : 99.9;
+
+  return {
+    demandMw: roundAway(demandMw, 1),
+    servedDemandMw: roundAway(servedMw, 1),
+    unservedDemandMw: roundAway(Math.max(0.0, demandMw - servedMw), 1),
+    clearingPriceUsdPerMwh: roundAway(clearingPriceUsd, 2),
+    blendedLcoeUsdPerMwh: roundAway(blendedLcoe, 2),
+    renewableSharePct: roundAway(renewableShare, 1),
+    totalHourlyCostUsd: roundAway(totalHourlyCostUsd, 2),
+    hourlyCarbonTonnes: roundAway(hourlyCarbonTonnes, 2),
+    annualizedArbitragePnlUsd: roundAway(annualizedPnl, 2),
+    simplePaybackYears: roundAway(paybackYears, 2),
+    stack,
+  };
+}
+
+export function buildIec61850SclXml(
+  req: SwingSimulationRequest,
+  sim: SwingSimulationResult,
+  lines: TransmissionLineState[]
+): string {
+  const esc = (s: string) =>
+    s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  const bayXml = lines
+    .map(
+      (l) =>
+        `      <Bay name="${esc(l.lineId)}" desc="${esc(l.name)}">\n` +
+        `        <ConductingEquipment name="CBR_${esc(l.lineId)}" type="CBR" desc="${l.isTripped ? 'OPEN_TRIPPED' : 'CLOSED_ENERGIZED'}"/>\n` +
+        `        <LNode lnClass="MMXU" inst="1" prefix="${esc(l.lineId)}" desc="Flow=${l.postFaultFlowMw.toFixed(1)}MW Cap=${l.capacityMw.toFixed(0)}MW Load=${l.loadingPct.toFixed(1)}%"/>\n` +
+        `      </Bay>`
+    )
+    .join('\n');
+
+  return [
+    '<?xml version="1.0" encoding="UTF-8"?>',
+    '<SCL xmlns="http://www.iec.ch/61850/2003/SCL" version="2007" revision="B">',
+    '  <Header id="GRIDPULSE_VPP_SCL_V4" version="4.0" toolID="GridPulse-SCADA-Twin"/>',
+    '  <Substation name="REGIONAL_5BUS_VPP" desc="345kV/220kV/138kV Smart Microgrid Campus">',
+    '    <VoltageLevel name="HV_345_220KV">',
+    bayXml,
+    '    </VoltageLevel>',
+    '  </Substation>',
+    '  <IED name="GRIDPULSE_VPP_RTU_01" manufacturer="TVT_ENERGY_SYS" type="VPP_GFM_RTU">',
+    '    <AccessPoint name="AP_SCADA">',
+    '      <Server>',
+    '        <LDevice inst="LD_FCR">',
+    `          <LN lnClass="MMXU" inst="1" desc="Nadir=${sim.nadirFrequencyHz.toFixed(3)}Hz RoCoF=${sim.maxAbsRocofHzPerSec.toFixed(3)}Hz/s Heff=${sim.effectiveInertiaH.toFixed(2)}s"/>`,
+    `          <LN lnClass="DSTO" inst="1" desc="BESS_FCR=${req.bessFcrEnabled ? 'VSG_ACTIVE' : 'BYPASSED'} Peak=${sim.peakBessDispatchMw.toFixed(1)}MW RespMs=${sim.bessResponseTimeMs.toFixed(1)} SoC=${sim.finalBessSocPct.toFixed(1)}%"/>`,
+    `          <LN lnClass="PTUF" inst="1" desc="TripHz=${GRID_CONSTANTS.UFLS_TRIP_HZ.toFixed(2)} Tripped=${sim.uflsTriggered} ShedMW=${sim.uflsLoadShedMw.toFixed(0)}"/>`,
+    `          <LN lnClass="PTOF" inst="1" desc="TripHz=${GRID_CONSTANTS.OVER_FREQ_TRIP_HZ.toFixed(2)} Tripped=${sim.overFreqTriggered}"/>`,
+    '        </LDevice>',
+    '      </Server>',
+    '    </AccessPoint>',
+    '  </IED>',
+    '</SCL>',
+  ].join('\n');
+}
+
+export function buildDispatchCsv(dispatch: Dispatch24hResult): string {
+  const header =
+    'Hour,Label,GrossLoadMW,SolarMW,WindMW,NetBeforeBessMW,NetAfterBessMW,LMP_USD_MWh,BessPowerMW,BessSocPct,GasPeakerMW,HourlyRevenueUSD,Co2AvoidedTonnes';
+  const rows = dispatch.schedule.map(
+    (h) =>
+      `${h.hour},${h.label},${h.grossLoadMw.toFixed(1)},${h.solarMw.toFixed(1)},${h.windMw.toFixed(1)},${h.netLoadBeforeBessMw.toFixed(1)},${h.netLoadAfterBessMw.toFixed(1)},${h.lmpUsdPerMwh.toFixed(2)},${h.bessPowerMw.toFixed(1)},${h.bessSocPct.toFixed(1)},${h.gasPeakerMw.toFixed(1)},${h.hourlyRevenueUsd.toFixed(2)},${h.co2AvoidedTonnes.toFixed(2)}`
+  );
+  return [header, ...rows].join('\n');
+}
+
 export * from './nodalLmpEngine';

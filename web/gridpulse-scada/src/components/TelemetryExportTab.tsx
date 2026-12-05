@@ -1,6 +1,8 @@
 import React, { useMemo, useState } from 'react';
 import {
   GRID_CONSTANTS,
+  buildDispatchCsv,
+  buildIec61850SclXml,
   buildIec61850Snapshot,
   buildOpenAdr3Payload,
   type Dispatch24hResult,
@@ -18,7 +20,7 @@ interface TelemetryExportTabProps {
   locale: Locale;
 }
 
-type ExportPayloadKind = 'SCADA_DISPATCH' | 'OPENADR_3' | 'IEC_61850';
+type ExportPayloadKind = 'IEC_61850_SCL' | 'OPENADR_3' | 'CSV_24H' | 'IEC_61850';
 
 export const TelemetryExportTab: React.FC<TelemetryExportTabProps> = ({
   swingRequest,
@@ -28,56 +30,53 @@ export const TelemetryExportTab: React.FC<TelemetryExportTabProps> = ({
   locale,
 }) => {
   const t = TRANSLATIONS[locale];
-  const [selectedKind, setSelectedKind] = useState<ExportPayloadKind>('OPENADR_3');
+  const [selectedKind, setSelectedKind] = useState<ExportPayloadKind>('IEC_61850_SCL');
   const [copiedMsg, setCopiedMsg] = useState<string>('');
 
   const iecSnapshot = useMemo(
     () => buildIec61850Snapshot(swingRequest, simulation, lines),
-    [swingRequest, simulation, lines]
+    [swingRequest, simulation, lines],
   );
 
   const openAdrPayload = useMemo(
     () => buildOpenAdr3Payload(swingRequest, simulation, dispatchResult),
-    [swingRequest, simulation, dispatchResult]
+    [swingRequest, simulation, dispatchResult],
   );
 
-  const scadaDispatchExport = useMemo(
-    () => ({
-      schema: 'GRIDPULSE-SCADA-DISPATCH-V1',
-      generatedAtUtc: new Date().toISOString(),
-      summary: {
-        totalDailyProfitUsd: dispatchResult.totalDailyProfitUsd,
-        peakShavingMw: dispatchResult.peakShavingMw,
-        co2AvoidedTonnes: dispatchResult.co2AvoidedTonnes,
-        minSocReachedPct: dispatchResult.minSocReachedPct,
-        maxSocReachedPct: dispatchResult.maxSocReachedPct,
-      },
-      hourlySchedule: dispatchResult.schedule,
-    }),
-    [dispatchResult]
+  const sclXml = useMemo(
+    () => buildIec61850SclXml(swingRequest, simulation, lines),
+    [swingRequest, simulation, lines],
   );
 
-  const activeJson = useMemo(() => {
-    const obj =
-      selectedKind === 'SCADA_DISPATCH'
-        ? scadaDispatchExport
-        : selectedKind === 'OPENADR_3'
-          ? openAdrPayload
-          : iecSnapshot;
-    return JSON.stringify(obj, null, 2);
-  }, [selectedKind, scadaDispatchExport, openAdrPayload, iecSnapshot]);
+  const dispatchCsv = useMemo(() => buildDispatchCsv(dispatchResult), [dispatchResult]);
+
+  const activeText = useMemo(() => {
+    if (selectedKind === 'IEC_61850_SCL') return sclXml;
+    if (selectedKind === 'CSV_24H') return dispatchCsv;
+    if (selectedKind === 'OPENADR_3') return JSON.stringify(openAdrPayload, null, 2);
+    return JSON.stringify(iecSnapshot, null, 2);
+  }, [selectedKind, sclXml, dispatchCsv, openAdrPayload, iecSnapshot]);
 
   const filename =
-    selectedKind === 'SCADA_DISPATCH'
-      ? 'gridpulse-scada-dispatch-24h.json'
-      : selectedKind === 'OPENADR_3'
-        ? 'gridpulse-openadr3-event.json'
-        : 'gridpulse-iec61850-snapshot.json';
+    selectedKind === 'IEC_61850_SCL'
+      ? 'gridpulse-iec61850-scl.xml'
+      : selectedKind === 'CSV_24H'
+        ? 'gridpulse-dispatch-24h.csv'
+        : selectedKind === 'OPENADR_3'
+          ? 'gridpulse-openadr3-event.json'
+          : 'gridpulse-iec61850-snapshot.json';
+
+  const mimeType =
+    selectedKind === 'IEC_61850_SCL'
+      ? 'application/xml'
+      : selectedKind === 'CSV_24H'
+        ? 'text/csv'
+        : 'application/json';
 
   const handleCopy = async () => {
     try {
-      await navigator.clipboard.writeText(activeJson);
-      setCopiedMsg('COPIED TO CLIPBOARD');
+      await navigator.clipboard.writeText(activeText);
+      setCopiedMsg(t.copiedToast);
       setTimeout(() => setCopiedMsg(''), 2000);
     } catch {
       setCopiedMsg('CLIPBOARD UNAVAILABLE');
@@ -86,7 +85,7 @@ export const TelemetryExportTab: React.FC<TelemetryExportTabProps> = ({
   };
 
   const handleDownload = () => {
-    const blob = new Blob([activeJson], { type: 'application/json' });
+    const blob = new Blob([activeText], { type: mimeType });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
@@ -97,15 +96,19 @@ export const TelemetryExportTab: React.FC<TelemetryExportTabProps> = ({
     URL.revokeObjectURL(url);
   };
 
+  const handlePrintPdf = () => {
+    window.print();
+  };
+
   const complianceChecks = [
     {
-      clause: 'IEEE 1547-2018 §6.5.2 (UFLS Ride-Through)',
+      clause: 'IEEE 1547-2018 Sec 6.5.2 (UFLS Ride-Through)',
       requirement: `Frequency Nadir >= ${GRID_CONSTANTS.UFLS_TRIP_HZ.toFixed(2)} Hz`,
       measured: `${simulation.nadirFrequencyHz.toFixed(3)} Hz`,
       pass: !simulation.uflsTriggered,
     },
     {
-      clause: 'IEEE 1547-2018 §6.5.2 (Over-Freq Ride-Through)',
+      clause: 'IEEE 1547-2018 Sec 6.5.2 (Over-Freq Ride-Through)',
       requirement: `Frequency Zenith <= ${GRID_CONSTANTS.OVER_FREQ_TRIP_HZ.toFixed(2)} Hz`,
       measured: `${simulation.zenithFrequencyHz.toFixed(3)} Hz`,
       pass: !simulation.overFreqTriggered,
@@ -118,13 +121,15 @@ export const TelemetryExportTab: React.FC<TelemetryExportTabProps> = ({
     },
     {
       clause: 'ENTSO-E / Grid-Forming VSG Activation',
-      requirement: `BESS Synthetic Inertia Response < ${GRID_CONSTANTS.MAX_SYNTHETIC_INERTIA_RESPONSE_MS.toFixed(0)} ms`,
+      requirement: `BESS Synthetic Inertia < ${GRID_CONSTANTS.MAX_SYNTHETIC_INERTIA_RESPONSE_MS.toFixed(0)} ms`,
       measured: swingRequest.bessFcrEnabled ? `${simulation.bessResponseTimeMs.toFixed(1)} ms` : 'BYPASSED',
-      pass: swingRequest.bessFcrEnabled && simulation.bessResponseTimeMs <= GRID_CONSTANTS.MAX_SYNTHETIC_INERTIA_RESPONSE_MS,
+      pass:
+        swingRequest.bessFcrEnabled &&
+        simulation.bessResponseTimeMs <= GRID_CONSTANTS.MAX_SYNTHETIC_INERTIA_RESPONSE_MS,
     },
     {
       clause: 'BMS Safe Operating Envelope',
-      requirement: `SoC strictly within [${GRID_CONSTANTS.MIN_SOC_PCT}%, ${GRID_CONSTANTS.MAX_SOC_PCT}%]`,
+      requirement: `SoC within [${GRID_CONSTANTS.MIN_SOC_PCT}%, ${GRID_CONSTANTS.MAX_SOC_PCT}%]`,
       measured: `${simulation.minBessSocPct.toFixed(1)}% .. ${simulation.maxBessSocPct.toFixed(1)}%`,
       pass:
         simulation.minBessSocPct >= GRID_CONSTANTS.MIN_SOC_PCT &&
@@ -134,7 +139,6 @@ export const TelemetryExportTab: React.FC<TelemetryExportTabProps> = ({
 
   return (
     <div className="workbench-grid">
-      {/* Left: IEEE 1547 Compliance + IEC 61850 Logical Nodes */}
       <div style={{ display: 'flex', flexDirection: 'column', gap: '14px', minWidth: 0 }}>
         <div className="panel">
           <div className="panel-header">
@@ -194,28 +198,57 @@ export const TelemetryExportTab: React.FC<TelemetryExportTabProps> = ({
                 <tbody>
                   <tr>
                     <td className="text-amber">MMXU1</td>
-                    <td>Hz={iecSnapshot.logicalNodes.MMXU1.Hz_mag_f.toFixed(3)} · df/dt={iecSnapshot.logicalNodes.MMXU1.dfdt_mag_f.toFixed(3)} · H_eff={iecSnapshot.logicalNodes.MMXU1.Heff_sec.toFixed(2)}s</td>
-                    <td><span className="tag tag-cyan">ONLINE</span></td>
+                    <td>
+                      Hz={iecSnapshot.logicalNodes.MMXU1.Hz_mag_f.toFixed(3)} · df/dt=
+                      {iecSnapshot.logicalNodes.MMXU1.dfdt_mag_f.toFixed(3)} · H_eff=
+                      {iecSnapshot.logicalNodes.MMXU1.Heff_sec.toFixed(2)}s
+                    </td>
+                    <td>
+                      <span className="tag tag-cyan">ONLINE</span>
+                    </td>
                   </tr>
                   <tr>
                     <td className="text-cyan">DSTO1</td>
-                    <td>SoC={iecSnapshot.logicalNodes.DSTO1.Soc_pct.toFixed(1)}% · PeakFCR={iecSnapshot.logicalNodes.DSTO1.PeakFcr_MW.toFixed(1)} MW · Mode={iecSnapshot.logicalNodes.DSTO1.FcrMode}</td>
-                    <td><span className={`tag ${swingRequest.bessFcrEnabled ? 'tag-ok' : 'tag-warn'}`}>{swingRequest.bessFcrEnabled ? 'VSG' : 'IDLE'}</span></td>
+                    <td>
+                      SoC={iecSnapshot.logicalNodes.DSTO1.Soc_pct.toFixed(1)}% · PeakFCR=
+                      {iecSnapshot.logicalNodes.DSTO1.PeakFcr_MW.toFixed(1)} MW
+                    </td>
+                    <td>
+                      <span className={`tag ${swingRequest.bessFcrEnabled ? 'tag-ok' : 'tag-warn'}`}>
+                        {swingRequest.bessFcrEnabled ? 'VSG' : 'IDLE'}
+                      </span>
+                    </td>
                   </tr>
                   <tr>
                     <td className="text-crimson">PTUF1 (81U)</td>
-                    <td>Trip={iecSnapshot.logicalNodes.PTUF1.StrVal_Hz.toFixed(2)} Hz · Shed={iecSnapshot.logicalNodes.PTUF1.Shed_MW.toFixed(0)} MW</td>
-                    <td><span className={`tag ${simulation.uflsTriggered ? 'tag-fail' : 'tag-ok'}`}>{simulation.uflsTriggered ? 'TRIPPED' : 'ARMED'}</span></td>
+                    <td>
+                      Trip={iecSnapshot.logicalNodes.PTUF1.StrVal_Hz.toFixed(2)} Hz · Shed=
+                      {iecSnapshot.logicalNodes.PTUF1.Shed_MW.toFixed(0)} MW
+                    </td>
+                    <td>
+                      <span className={`tag ${simulation.uflsTriggered ? 'tag-fail' : 'tag-ok'}`}>
+                        {simulation.uflsTriggered ? 'TRIPPED' : 'ARMED'}
+                      </span>
+                    </td>
                   </tr>
                   <tr>
                     <td className="text-crimson">PTOF1 (81O)</td>
-                    <td>Trip={iecSnapshot.logicalNodes.PTOF1.StrVal_Hz.toFixed(2)} Hz · Curtailment Interlock</td>
-                    <td><span className={`tag ${simulation.overFreqTriggered ? 'tag-fail' : 'tag-ok'}`}>{simulation.overFreqTriggered ? 'TRIPPED' : 'ARMED'}</span></td>
+                    <td>Trip={iecSnapshot.logicalNodes.PTOF1.StrVal_Hz.toFixed(2)} Hz · Curtailment</td>
+                    <td>
+                      <span className={`tag ${simulation.overFreqTriggered ? 'tag-fail' : 'tag-ok'}`}>
+                        {simulation.overFreqTriggered ? 'TRIPPED' : 'ARMED'}
+                      </span>
+                    </td>
                   </tr>
                   <tr>
                     <td className="text-emerald">DRCC1</td>
-                    <td>V2G Peak={iecSnapshot.logicalNodes.DRCC1.PeakV2g_MW.toFixed(1)} MW · Status={iecSnapshot.logicalNodes.DRCC1.GridStatus}</td>
-                    <td><span className="tag tag-ok">SYNCED</span></td>
+                    <td>
+                      V2G Peak={iecSnapshot.logicalNodes.DRCC1.PeakV2g_MW.toFixed(1)} MW · Status=
+                      {iecSnapshot.logicalNodes.DRCC1.GridStatus}
+                    </td>
+                    <td>
+                      <span className="tag tag-ok">SYNCED</span>
+                    </td>
                   </tr>
                 </tbody>
               </table>
@@ -224,7 +257,7 @@ export const TelemetryExportTab: React.FC<TelemetryExportTabProps> = ({
         </div>
       </div>
 
-      {/* Right: 1-Click SCADA & OpenADR 3.0 JSON Export */}
+      {/* Right: IEC 61850 SCL XML + OpenADR 3.0 + CSV + A4 Dispatch PDF */}
       <div className="panel">
         <div className="panel-header">
           <div>
@@ -237,24 +270,31 @@ export const TelemetryExportTab: React.FC<TelemetryExportTabProps> = ({
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
             <button
               type="button"
-              className={`cam-btn ${selectedKind === 'OPENADR_3' ? 'active' : ''}`}
-              onClick={() => setSelectedKind('OPENADR_3')}
+              className={`cam-btn ${selectedKind === 'IEC_61850_SCL' ? 'active' : ''}`}
+              onClick={() => setSelectedKind('IEC_61850_SCL')}
             >
-              OPENADR 3.0 EVENT
+              IEC 61850 SCL XML
             </button>
             <button
               type="button"
-              className={`cam-btn ${selectedKind === 'SCADA_DISPATCH' ? 'active' : ''}`}
-              onClick={() => setSelectedKind('SCADA_DISPATCH')}
+              className={`cam-btn ${selectedKind === 'OPENADR_3' ? 'active' : ''}`}
+              onClick={() => setSelectedKind('OPENADR_3')}
             >
-              24H SCADA SCHEDULE
+              OPENADR 3.0 JSON
+            </button>
+            <button
+              type="button"
+              className={`cam-btn ${selectedKind === 'CSV_24H' ? 'active' : ''}`}
+              onClick={() => setSelectedKind('CSV_24H')}
+            >
+              24H DISPATCH CSV
             </button>
             <button
               type="button"
               className={`cam-btn ${selectedKind === 'IEC_61850' ? 'active' : ''}`}
               onClick={() => setSelectedKind('IEC_61850')}
             >
-              IEC 61850 SNAPSHOT
+              IEC JSON
             </button>
           </div>
 
@@ -263,11 +303,19 @@ export const TelemetryExportTab: React.FC<TelemetryExportTabProps> = ({
               {t.btnCopyJson}
             </button>
             <button type="button" className="scada-btn" onClick={handleDownload}>
-              {t.btnDownloadJson} ({filename.split('-').slice(1).join('-').toUpperCase()})
+              {t.btnDownloadJson} ({filename.split('.').pop()?.toUpperCase()})
+            </button>
+            <button
+              type="button"
+              className="scada-btn scada-btn-fcr"
+              onClick={handlePrintPdf}
+            >
+              <span>{locale === 'VI' ? 'IN BAO CAO A4 SCADA PDF' : 'PRINT A4 SCADA DISPATCH PDF'}</span>
+              <span className="mono">A4</span>
             </button>
           </div>
 
-          <div className="json-viewer">{activeJson}</div>
+          <div className="json-viewer">{activeText}</div>
         </div>
       </div>
     </div>

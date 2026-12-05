@@ -21,6 +21,8 @@ builder.Services.AddSingleton<ContingencyAnalyzer>();
 builder.Services.AddSingleton<EconomicDispatchOptimizer>();
 builder.Services.AddSingleton<V2gBlackStartEngine>();
 builder.Services.AddSingleton<NodalLmpEngine>();
+builder.Services.AddSingleton<BessThermalModel>();
+builder.Services.AddSingleton<MeritOrderDispatchEngine>();
 
 var app = builder.Build();
 
@@ -136,6 +138,28 @@ app.MapPost("/api/v1/grid/nodal-lmp", (NodalLmpRequest? request, NodalLmpEngine 
     return Results.Ok(result);
 })
 .WithName("AnalyzeNodalLmp");
+
+app.MapPost("/api/v1/grid/bess-thermal", (BessThermalRequest? request, BessThermalModel model) =>
+{
+    var req = request ?? new BessThermalRequest();
+    if (req.BessCapacityMwh <= 0)
+    {
+        return Results.BadRequest(new { error = "BessCapacityMwh must be strictly positive." });
+    }
+    return Results.Ok(model.Evaluate(req));
+})
+.WithName("EvaluateBessThermal");
+
+app.MapPost("/api/v1/grid/merit-order", (MeritOrderDispatchRequest? request, MeritOrderDispatchEngine engine) =>
+{
+    var req = request ?? new MeritOrderDispatchRequest();
+    if (req.DemandMw < 0)
+    {
+        return Results.BadRequest(new { error = "DemandMw cannot be negative." });
+    }
+    return Results.Ok(engine.Evaluate(req));
+})
+.WithName("EvaluateMeritOrderDispatch");
 
 app.Run();
 

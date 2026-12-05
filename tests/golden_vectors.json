@@ -1,0 +1,931 @@
+{
+  "schema": "GRIDPULSE-VPP-GOLDEN-VECTORS-V1",
+  "busHierarchy": [
+    {
+      "lineId": "L1_TIELINE_NORTH",
+      "voltageKv": 345,
+      "capacityMw": 350,
+      "fromBus": "EXT_GRID",
+      "toBus": "BUS1_SUBSTATION"
+    },
+    {
+      "lineId": "L2_SOLAR_FEEDER",
+      "voltageKv": 220,
+      "capacityMw": 320,
+      "fromBus": "BUS2_SOLAR",
+      "toBus": "BUS1_SUBSTATION"
+    },
+    {
+      "lineId": "L3_WIND_CABLE",
+      "voltageKv": 220,
+      "capacityMw": 340,
+      "fromBus": "BUS3_WIND",
+      "toBus": "BUS1_SUBSTATION"
+    },
+    {
+      "lineId": "L4_BESS_DIRECT",
+      "voltageKv": 220,
+      "capacityMw": 380,
+      "fromBus": "BUS4_BESS",
+      "toBus": "BUS5_AI_CAMPUS"
+    },
+    {
+      "lineId": "L5_AI_MAIN",
+      "voltageKv": 220,
+      "capacityMw": 480,
+      "fromBus": "BUS1_SUBSTATION",
+      "toBus": "BUS5_AI_CAMPUS"
+    },
+    {
+      "lineId": "L6_SOLAR_BACKUP",
+      "voltageKv": 138,
+      "capacityMw": 260,
+      "fromBus": "BUS2_SOLAR",
+      "toBus": "BUS5_AI_CAMPUS"
+    }
+  ],
+  "swingCases": [
+    {
+      "id": "SWING_NOMINAL",
+      "request": {
+        "solarPvMw": 240,
+        "offshoreWindMw": 260,
+        "gasPeakerMw": 180,
+        "gasPeakerMaxMw": 300,
+        "tieLineImportMw": 120,
+        "baseLoadMw": 650,
+        "aiDataCenterBaseMw": 150,
+        "bessPowerRatingMw": 300,
+        "bessCapacityMwh": 600,
+        "bessInitialSocPct": 72,
+        "bessFcrEnabled": true,
+        "bessSyntheticInertiaH": 4.5,
+        "bessResponseTauSec": 0.09,
+        "evV2gCapacityMw": 60,
+        "evV2gEnabled": true,
+        "systemBaseMva": 1000,
+        "synchronousInertiaH": 3.6,
+        "dampingD": 1.8,
+        "disturbanceType": "NONE",
+        "disturbanceMagnitudeMw": 0,
+        "disturbanceStartSec": 2,
+        "durationSec": 20,
+        "timeStepSec": 0.05
+      },
+      "expected": {
+        "status": "NOMINAL",
+        "nadirFrequencyHz": 50,
+        "zenithFrequencyHz": 50,
+        "finalFrequencyHz": 50,
+        "maxAbsRocofHzPerSec": 0,
+        "uflsTriggered": false,
+        "overFreqTriggered": false,
+        "peakBessDispatchMw": 0,
+        "bessResponseTimeMs": 0,
+        "finalBessSocPct": 72,
+        "effectiveInertiaH": 8.1,
+        "ieee1547Compliant": true
+      }
+    },
+    {
+      "id": "SWING_AI_SURGE_NO_BESS",
+      "request": {
+        "solarPvMw": 240,
+        "offshoreWindMw": 260,
+        "gasPeakerMw": 180,
+        "gasPeakerMaxMw": 300,
+        "tieLineImportMw": 120,
+        "baseLoadMw": 650,
+        "aiDataCenterBaseMw": 150,
+        "bessPowerRatingMw": 300,
+        "bessCapacityMwh": 600,
+        "bessInitialSocPct": 72,
+        "bessFcrEnabled": false,
+        "bessSyntheticInertiaH": 4.5,
+        "bessResponseTauSec": 0.09,
+        "evV2gCapacityMw": 60,
+        "evV2gEnabled": false,
+        "systemBaseMva": 1000,
+        "synchronousInertiaH": 3.6,
+        "dampingD": 1.8,
+        "disturbanceType": "AI_LOAD_SURGE",
+        "disturbanceMagnitudeMw": 350,
+        "disturbanceStartSec": 2,
+        "durationSec": 20,
+        "timeStepSec": 0.05
+      },
+      "expected": {
+        "status": "UFLS_TRIP",
+        "nadirFrequencyHz": 48.6157,
+        "zenithFrequencyHz": 50,
+        "finalFrequencyHz": 49.5457,
+        "maxAbsRocofHzPerSec": 2.3545,
+        "uflsTriggered": true,
+        "overFreqTriggered": false,
+        "peakBessDispatchMw": 0,
+        "bessResponseTimeMs": 0,
+        "finalBessSocPct": 72,
+        "effectiveInertiaH": 3.6,
+        "ieee1547Compliant": false
+      }
+    },
+    {
+      "id": "SWING_AI_SURGE_WITH_BESS",
+      "request": {
+        "solarPvMw": 240,
+        "offshoreWindMw": 260,
+        "gasPeakerMw": 180,
+        "gasPeakerMaxMw": 300,
+        "tieLineImportMw": 120,
+        "baseLoadMw": 650,
+        "aiDataCenterBaseMw": 150,
+        "bessPowerRatingMw": 300,
+        "bessCapacityMwh": 600,
+        "bessInitialSocPct": 72,
+        "bessFcrEnabled": true,
+        "bessSyntheticInertiaH": 4.5,
+        "bessResponseTauSec": 0.09,
+        "evV2gCapacityMw": 60,
+        "evV2gEnabled": true,
+        "systemBaseMva": 1000,
+        "synchronousInertiaH": 3.6,
+        "dampingD": 1.8,
+        "disturbanceType": "AI_LOAD_SURGE",
+        "disturbanceMagnitudeMw": 350,
+        "disturbanceStartSec": 2,
+        "durationSec": 20,
+        "timeStepSec": 0.05
+      },
+      "expected": {
+        "status": "STABILIZED_FCR",
+        "nadirFrequencyHz": 49.6747,
+        "zenithFrequencyHz": 50,
+        "finalFrequencyHz": 49.721,
+        "maxAbsRocofHzPerSec": 0.7622,
+        "uflsTriggered": false,
+        "overFreqTriggered": false,
+        "peakBessDispatchMw": 279.9,
+        "bessResponseTimeMs": 75,
+        "finalBessSocPct": 71.783,
+        "effectiveInertiaH": 8.1,
+        "ieee1547Compliant": true
+      }
+    },
+    {
+      "id": "SWING_N1_TRIP_NO_BESS",
+      "request": {
+        "solarPvMw": 240,
+        "offshoreWindMw": 260,
+        "gasPeakerMw": 180,
+        "gasPeakerMaxMw": 300,
+        "tieLineImportMw": 260,
+        "baseLoadMw": 790,
+        "aiDataCenterBaseMw": 150,
+        "bessPowerRatingMw": 300,
+        "bessCapacityMwh": 600,
+        "bessInitialSocPct": 72,
+        "bessFcrEnabled": false,
+        "bessSyntheticInertiaH": 4.5,
+        "bessResponseTauSec": 0.09,
+        "evV2gCapacityMw": 60,
+        "evV2gEnabled": false,
+        "systemBaseMva": 1000,
+        "synchronousInertiaH": 3.6,
+        "dampingD": 1.8,
+        "disturbanceType": "N1_TIELINE_TRIP",
+        "disturbanceMagnitudeMw": 260,
+        "disturbanceStartSec": 2,
+        "durationSec": 20,
+        "timeStepSec": 0.05
+      },
+      "expected": {
+        "status": "UFLS_TRIP",
+        "nadirFrequencyHz": 49.2024,
+        "zenithFrequencyHz": 50.1162,
+        "finalFrequencyHz": 49.9281,
+        "maxAbsRocofHzPerSec": 1.8056,
+        "uflsTriggered": true,
+        "overFreqTriggered": false,
+        "peakBessDispatchMw": 0,
+        "bessResponseTimeMs": 0,
+        "finalBessSocPct": 72,
+        "effectiveInertiaH": 3.6,
+        "ieee1547Compliant": false
+      }
+    },
+    {
+      "id": "SWING_N1_TRIP_WITH_BESS",
+      "request": {
+        "solarPvMw": 240,
+        "offshoreWindMw": 260,
+        "gasPeakerMw": 180,
+        "gasPeakerMaxMw": 300,
+        "tieLineImportMw": 260,
+        "baseLoadMw": 790,
+        "aiDataCenterBaseMw": 150,
+        "bessPowerRatingMw": 300,
+        "bessCapacityMwh": 600,
+        "bessInitialSocPct": 72,
+        "bessFcrEnabled": true,
+        "bessSyntheticInertiaH": 4.5,
+        "bessResponseTauSec": 0.09,
+        "evV2gCapacityMw": 60,
+        "evV2gEnabled": true,
+        "systemBaseMva": 1000,
+        "synchronousInertiaH": 3.6,
+        "dampingD": 1.8,
+        "disturbanceType": "N1_TIELINE_TRIP",
+        "disturbanceMagnitudeMw": 260,
+        "disturbanceStartSec": 2,
+        "durationSec": 20,
+        "timeStepSec": 0.05
+      },
+      "expected": {
+        "status": "STABILIZED_FCR",
+        "nadirFrequencyHz": 49.7583,
+        "zenithFrequencyHz": 50,
+        "finalFrequencyHz": 49.7927,
+        "maxAbsRocofHzPerSec": 0.8025,
+        "uflsTriggered": false,
+        "overFreqTriggered": false,
+        "peakBessDispatchMw": 208.03,
+        "bessResponseTimeMs": 25,
+        "finalBessSocPct": 71.838,
+        "effectiveInertiaH": 8.1,
+        "ieee1547Compliant": true
+      }
+    },
+    {
+      "id": "SWING_SOLAR_CLOUD_FRONT",
+      "request": {
+        "solarPvMw": 260,
+        "offshoreWindMw": 260,
+        "gasPeakerMw": 180,
+        "gasPeakerMaxMw": 300,
+        "tieLineImportMw": 100,
+        "baseLoadMw": 650,
+        "aiDataCenterBaseMw": 150,
+        "bessPowerRatingMw": 300,
+        "bessCapacityMwh": 600,
+        "bessInitialSocPct": 72,
+        "bessFcrEnabled": true,
+        "bessSyntheticInertiaH": 4.5,
+        "bessResponseTauSec": 0.09,
+        "evV2gCapacityMw": 60,
+        "evV2gEnabled": true,
+        "systemBaseMva": 1000,
+        "synchronousInertiaH": 3.6,
+        "dampingD": 1.8,
+        "disturbanceType": "SOLAR_CLOUD_FRONT",
+        "disturbanceMagnitudeMw": 200,
+        "disturbanceStartSec": 2,
+        "durationSec": 20,
+        "timeStepSec": 0.05
+      },
+      "expected": {
+        "status": "STABILIZED_FCR",
+        "nadirFrequencyHz": 49.8165,
+        "zenithFrequencyHz": 50,
+        "finalFrequencyHz": 49.8405,
+        "maxAbsRocofHzPerSec": 0.124,
+        "uflsTriggered": false,
+        "overFreqTriggered": false,
+        "peakBessDispatchMw": 157.91,
+        "bessResponseTimeMs": 135,
+        "finalBessSocPct": 71.88,
+        "effectiveInertiaH": 8.1,
+        "ieee1547Compliant": true
+      }
+    },
+    {
+      "id": "SWING_LOAD_REJECTION_NO_BESS",
+      "request": {
+        "solarPvMw": 240,
+        "offshoreWindMw": 260,
+        "gasPeakerMw": 180,
+        "gasPeakerMaxMw": 300,
+        "tieLineImportMw": 120,
+        "baseLoadMw": 650,
+        "aiDataCenterBaseMw": 150,
+        "bessPowerRatingMw": 300,
+        "bessCapacityMwh": 600,
+        "bessInitialSocPct": 72,
+        "bessFcrEnabled": false,
+        "bessSyntheticInertiaH": 4.5,
+        "bessResponseTauSec": 0.09,
+        "evV2gCapacityMw": 60,
+        "evV2gEnabled": false,
+        "systemBaseMva": 1000,
+        "synchronousInertiaH": 3.6,
+        "dampingD": 1.8,
+        "disturbanceType": "LOAD_REJECTION",
+        "disturbanceMagnitudeMw": 320,
+        "disturbanceStartSec": 2,
+        "durationSec": 20,
+        "timeStepSec": 0.05
+      },
+      "expected": {
+        "status": "OVER_FREQ_TRIP",
+        "nadirFrequencyHz": 49.9645,
+        "zenithFrequencyHz": 50.8404,
+        "finalFrequencyHz": 50.1494,
+        "maxAbsRocofHzPerSec": 2.2222,
+        "uflsTriggered": false,
+        "overFreqTriggered": true,
+        "peakBessDispatchMw": 0,
+        "bessResponseTimeMs": 0,
+        "finalBessSocPct": 72,
+        "effectiveInertiaH": 3.6,
+        "ieee1547Compliant": false
+      }
+    },
+    {
+      "id": "SWING_LOAD_REJECTION_WITH_BESS",
+      "request": {
+        "solarPvMw": 240,
+        "offshoreWindMw": 260,
+        "gasPeakerMw": 180,
+        "gasPeakerMaxMw": 300,
+        "tieLineImportMw": 120,
+        "baseLoadMw": 650,
+        "aiDataCenterBaseMw": 150,
+        "bessPowerRatingMw": 300,
+        "bessCapacityMwh": 600,
+        "bessInitialSocPct": 50,
+        "bessFcrEnabled": true,
+        "bessSyntheticInertiaH": 4.5,
+        "bessResponseTauSec": 0.09,
+        "evV2gCapacityMw": 60,
+        "evV2gEnabled": true,
+        "systemBaseMva": 1000,
+        "synchronousInertiaH": 3.6,
+        "dampingD": 1.8,
+        "disturbanceType": "LOAD_REJECTION",
+        "disturbanceMagnitudeMw": 300,
+        "disturbanceStartSec": 2,
+        "durationSec": 20,
+        "timeStepSec": 0.05
+      },
+      "expected": {
+        "status": "STABILIZED_FCR",
+        "nadirFrequencyHz": 50,
+        "zenithFrequencyHz": 50.2789,
+        "finalFrequencyHz": 50.2392,
+        "maxAbsRocofHzPerSec": 0.9259,
+        "uflsTriggered": false,
+        "overFreqTriggered": false,
+        "peakBessDispatchMw": -240.04,
+        "bessResponseTimeMs": 25,
+        "finalBessSocPct": 50.166,
+        "effectiveInertiaH": 8.1,
+        "ieee1547Compliant": true
+      }
+    }
+  ],
+  "contingencyCases": [
+    {
+      "id": "N1_L1_WITH_BESS",
+      "request": {
+        "solarPvMw": 240,
+        "offshoreWindMw": 260,
+        "gasPeakerMw": 180,
+        "tieLineImportMw": 260,
+        "baseLoadMw": 650,
+        "aiDataCenterMw": 290,
+        "bessPowerRatingMw": 300,
+        "bessCapacityMwh": 600,
+        "bessInitialSocPct": 72,
+        "bessFcrEnabled": true,
+        "evV2gEnabled": true,
+        "trippedLineId": "L1_TIELINE_NORTH"
+      },
+      "expected": {
+        "trippedLineId": "L1_TIELINE_NORTH",
+        "powerDeficitMw": 260,
+        "maxLineLoadingPct": 141.1,
+        "overloadedLineCount": 1,
+        "withoutBessNadirHz": 49.2028,
+        "withBessNadirHz": 49.7583,
+        "withoutBessUfls": true,
+        "withBessUfls": false
+      }
+    },
+    {
+      "id": "N1_L1_NO_BESS",
+      "request": {
+        "solarPvMw": 240,
+        "offshoreWindMw": 260,
+        "gasPeakerMw": 180,
+        "tieLineImportMw": 260,
+        "baseLoadMw": 650,
+        "aiDataCenterMw": 290,
+        "bessPowerRatingMw": 300,
+        "bessCapacityMwh": 600,
+        "bessInitialSocPct": 72,
+        "bessFcrEnabled": false,
+        "evV2gEnabled": false,
+        "trippedLineId": "L1_TIELINE_NORTH"
+      },
+      "expected": {
+        "trippedLineId": "L1_TIELINE_NORTH",
+        "powerDeficitMw": 260,
+        "maxLineLoadingPct": 200.1,
+        "overloadedLineCount": 1,
+        "withoutBessNadirHz": 49.2028,
+        "withBessNadirHz": 49.727,
+        "withoutBessUfls": true,
+        "withBessUfls": false
+      }
+    },
+    {
+      "id": "N1_L5_AI_NO_BESS",
+      "request": {
+        "solarPvMw": 240,
+        "offshoreWindMw": 260,
+        "gasPeakerMw": 180,
+        "tieLineImportMw": 260,
+        "baseLoadMw": 680,
+        "aiDataCenterMw": 320,
+        "bessPowerRatingMw": 300,
+        "bessCapacityMwh": 600,
+        "bessInitialSocPct": 72,
+        "bessFcrEnabled": false,
+        "evV2gEnabled": false,
+        "trippedLineId": "L5_AI_MAIN"
+      },
+      "expected": {
+        "trippedLineId": "L5_AI_MAIN",
+        "powerDeficitMw": 354.1,
+        "maxLineLoadingPct": 194.5,
+        "overloadedLineCount": 2,
+        "withoutBessNadirHz": 48.6401,
+        "withBessNadirHz": 49.5654,
+        "withoutBessUfls": true,
+        "withBessUfls": false
+      }
+    }
+  ],
+  "dispatch24hCases": [
+    {
+      "id": "DP_DEFAULT_DUCK_CURVE",
+      "request": {
+        "solarPeakMw": 320,
+        "windBaseMw": 180,
+        "baseLoadPeakMw": 520,
+        "aiDataCenterMw": 180,
+        "bessPowerMw": 250,
+        "bessCapacityMwh": 600,
+        "initialSocPct": 45,
+        "minSocPct": 10,
+        "maxSocPct": 95,
+        "roundTripEfficiency": 0.88
+      },
+      "expected": {
+        "totalDailyProfitUsd": 54632.08,
+        "totalChargeCostUsd": 48905.45,
+        "totalDischargeRevenueUsd": 103537.53,
+        "peakNetLoadBeforeBessMw": 525.2,
+        "peakNetLoadAfterBessMw": 437.3,
+        "peakShavingMw": 87.9,
+        "co2AvoidedTonnes": 304.95,
+        "minSocReachedPct": 10,
+        "maxSocReachedPct": 95,
+        "finalSocPct": 45
+      }
+    },
+    {
+      "id": "DP_HIGH_SOLAR_ARBITRAGE",
+      "request": {
+        "solarPeakMw": 380,
+        "windBaseMw": 180,
+        "baseLoadPeakMw": 520,
+        "aiDataCenterMw": 180,
+        "bessPowerMw": 260,
+        "bessCapacityMwh": 600,
+        "initialSocPct": 40,
+        "minSocPct": 10,
+        "maxSocPct": 95,
+        "roundTripEfficiency": 0.88
+      },
+      "expected": {
+        "totalDailyProfitUsd": 61272.78,
+        "totalChargeCostUsd": 39830.71,
+        "totalDischargeRevenueUsd": 101103.49,
+        "peakNetLoadBeforeBessMw": 522.8,
+        "peakNetLoadAfterBessMw": 430.9,
+        "peakShavingMw": 91.9,
+        "co2AvoidedTonnes": 288.4,
+        "minSocReachedPct": 10,
+        "maxSocReachedPct": 95,
+        "finalSocPct": 40
+      }
+    },
+    {
+      "id": "DP_ZERO_BESS",
+      "request": {
+        "solarPeakMw": 320,
+        "windBaseMw": 180,
+        "baseLoadPeakMw": 520,
+        "aiDataCenterMw": 180,
+        "bessPowerMw": 0,
+        "bessCapacityMwh": 600,
+        "initialSocPct": 45,
+        "minSocPct": 10,
+        "maxSocPct": 95,
+        "roundTripEfficiency": 0.88
+      },
+      "expected": {
+        "totalDailyProfitUsd": 0,
+        "totalChargeCostUsd": 0,
+        "totalDischargeRevenueUsd": 0,
+        "peakNetLoadBeforeBessMw": 525.2,
+        "peakNetLoadAfterBessMw": 525.2,
+        "peakShavingMw": 0,
+        "co2AvoidedTonnes": 0,
+        "minSocReachedPct": 45,
+        "maxSocReachedPct": 45,
+        "finalSocPct": 45
+      }
+    }
+  ],
+  "bessThermalCases": [
+    {
+      "id": "THERMAL_NOMINAL_04C",
+      "request": {
+        "dispatchPowerMw": 240,
+        "bessCapacityMwh": 600,
+        "socPct": 72,
+        "ambientTempC": 28,
+        "chillerCoolingKw": 12000,
+        "eventDurationSec": 120
+      },
+      "expected": {
+        "socPct": 72,
+        "cRate": 0.4,
+        "powerLossMw": 15.319,
+        "heatGenerationKw": 17892.8,
+        "effectiveCoolingKw": 12000,
+        "peakCellTempC": 30,
+        "coolantDeltaTC": 10.65,
+        "derateFactor": 1,
+        "arrheniusWearMultiplier": 1.173,
+        "status": "NOMINAL"
+      }
+    },
+    {
+      "id": "THERMAL_HIGH_CRATE_DERATING",
+      "request": {
+        "dispatchPowerMw": 450,
+        "bessCapacityMwh": 300,
+        "socPct": 60,
+        "ambientTempC": 34,
+        "chillerCoolingKw": 26000,
+        "eventDurationSec": 600
+      },
+      "expected": {
+        "socPct": 60,
+        "cRate": 1.5,
+        "powerLossMw": 28.723,
+        "heatGenerationKw": 46819.1,
+        "effectiveCoolingKw": 26000,
+        "peakCellTempC": 50.01,
+        "coolantDeltaTC": 18,
+        "derateFactor": 0.519,
+        "arrheniusWearMultiplier": 2.226,
+        "status": "DERATING"
+      }
+    },
+    {
+      "id": "THERMAL_EXTREME_TRIP",
+      "request": {
+        "dispatchPowerMw": 520,
+        "bessCapacityMwh": 200,
+        "socPct": 55,
+        "ambientTempC": 38,
+        "chillerCoolingKw": 10000,
+        "eventDurationSec": 900
+      },
+      "expected": {
+        "socPct": 55,
+        "cRate": 2.6,
+        "powerLossMw": 33.191,
+        "heatGenerationKw": 69436.6,
+        "effectiveCoolingKw": 10000,
+        "peakCellTempC": 91.26,
+        "coolantDeltaTC": 18,
+        "derateFactor": 0,
+        "arrheniusWearMultiplier": 8.333,
+        "status": "THERMAL_TRIP"
+      }
+    },
+    {
+      "id": "THERMAL_CHARGING_ABSORPTION",
+      "request": {
+        "dispatchPowerMw": -210,
+        "bessCapacityMwh": 600,
+        "socPct": 48,
+        "ambientTempC": 24,
+        "chillerCoolingKw": 12000,
+        "eventDurationSec": 180
+      },
+      "expected": {
+        "socPct": 48,
+        "cRate": 0.35,
+        "powerLossMw": 12.6,
+        "heatGenerationKw": 14452.2,
+        "effectiveCoolingKw": 11850.8,
+        "peakCellTempC": 25.58,
+        "coolantDeltaTC": 9.67,
+        "derateFactor": 1,
+        "arrheniusWearMultiplier": 1.019,
+        "status": "NOMINAL"
+      }
+    }
+  ],
+  "meritOrderCases": [
+    {
+      "id": "MERIT_BASE_800MW",
+      "request": {
+        "demandMw": 800,
+        "solarAvailMw": 240,
+        "windAvailMw": 260,
+        "bessAvailMw": 250,
+        "tieLineAvailMw": 180,
+        "gasPeakerAvailMw": 300,
+        "gasMarginalCostUsd": 118,
+        "bessLcosUsd": 64,
+        "dailyArbitrageProfitUsd": 28500,
+        "bessCapexMillionUsd": 180
+      },
+      "expected": {
+        "servedDemandMw": 800,
+        "unservedDemandMw": 0,
+        "clearingPriceUsdPerMwh": 78,
+        "blendedLcoeUsdPerMwh": 44.43,
+        "renewableSharePct": 62.5,
+        "totalHourlyCostUsd": 35540,
+        "hourlyCarbonTonnes": 9.5,
+        "annualizedArbitragePnlUsd": 9690000,
+        "simplePaybackYears": 18.58
+      }
+    },
+    {
+      "id": "MERIT_PEAK_1080MW",
+      "request": {
+        "demandMw": 1080,
+        "solarAvailMw": 240,
+        "windAvailMw": 260,
+        "bessAvailMw": 250,
+        "tieLineAvailMw": 180,
+        "gasPeakerAvailMw": 300,
+        "gasMarginalCostUsd": 148,
+        "bessLcosUsd": 64,
+        "dailyArbitrageProfitUsd": 28500,
+        "bessCapexMillionUsd": 180
+      },
+      "expected": {
+        "servedDemandMw": 1080,
+        "unservedDemandMw": 0,
+        "clearingPriceUsdPerMwh": 148,
+        "blendedLcoeUsdPerMwh": 62.85,
+        "renewableSharePct": 46.3,
+        "totalHourlyCostUsd": 67880,
+        "hourlyCarbonTonnes": 97.2,
+        "annualizedArbitragePnlUsd": 9690000,
+        "simplePaybackYears": 18.58
+      }
+    },
+    {
+      "id": "MERIT_HIGH_RENEWABLE_420MW",
+      "request": {
+        "demandMw": 420,
+        "solarAvailMw": 280,
+        "windAvailMw": 260,
+        "bessAvailMw": 250,
+        "tieLineAvailMw": 180,
+        "gasPeakerAvailMw": 300,
+        "gasMarginalCostUsd": 118,
+        "bessLcosUsd": 64,
+        "dailyArbitrageProfitUsd": 28500,
+        "bessCapexMillionUsd": 180
+      },
+      "expected": {
+        "servedDemandMw": 420,
+        "unservedDemandMw": 0,
+        "clearingPriceUsdPerMwh": 38,
+        "blendedLcoeUsdPerMwh": 28.67,
+        "renewableSharePct": 100,
+        "totalHourlyCostUsd": 12040,
+        "hourlyCarbonTonnes": 0,
+        "annualizedArbitragePnlUsd": 9690000,
+        "simplePaybackYears": 18.58
+      }
+    }
+  ],
+  "v2gBlackStartCases": [
+    {
+      "id": "BS_NOMINAL_18K",
+      "request": {
+        "connectedEvCount": 18000,
+        "chargerPowerKw": 11,
+        "avgBatteryKwh": 75,
+        "fleetInitialSocPct": 78,
+        "commuterSocFloorPct": 60,
+        "v2gParticipationPct": 72,
+        "dispatchDurationHours": 3,
+        "peakTariffUsdPerMwh": 215,
+        "offPeakChargeUsdPerMwh": 48,
+        "gridFormingBessMw": 280,
+        "gridFormingBessSocPct": 74,
+        "criticalLoadMw": 180,
+        "fullMicrogridLoadMw": 620,
+        "blackStartFaultInjected": false
+      },
+      "expected": {
+        "restorationStatus": "RESTORED_NOMINAL",
+        "totalRestorationTimeSec": 180,
+        "restoredLoadPct": 100,
+        "peakTransformerInrushPu": 1.314,
+        "maxSyncPhaseErrorDeg": 2.38,
+        "syncCheckPassed": true,
+        "ieee1547BlackStartCompliant": true,
+        "dispatchableV2gPowerMw": 53.65,
+        "postDispatchSocPct": 60,
+        "ownerMonthlyPayoutUsd": 29.95
+      }
+    },
+    {
+      "id": "BS_STAGE3_SYNC_FAULT",
+      "request": {
+        "connectedEvCount": 18000,
+        "chargerPowerKw": 11,
+        "avgBatteryKwh": 75,
+        "fleetInitialSocPct": 78,
+        "commuterSocFloorPct": 60,
+        "v2gParticipationPct": 72,
+        "dispatchDurationHours": 3,
+        "peakTariffUsdPerMwh": 215,
+        "offPeakChargeUsdPerMwh": 48,
+        "gridFormingBessMw": 280,
+        "gridFormingBessSocPct": 74,
+        "criticalLoadMw": 180,
+        "fullMicrogridLoadMw": 620,
+        "blackStartFaultInjected": true
+      },
+      "expected": {
+        "restorationStatus": "PARTIAL_ISLAND_HOLD",
+        "totalRestorationTimeSec": 65,
+        "restoredLoadPct": 29,
+        "peakTransformerInrushPu": 1.82,
+        "maxSyncPhaseErrorDeg": 8.4,
+        "syncCheckPassed": false,
+        "ieee1547BlackStartCompliant": false,
+        "dispatchableV2gPowerMw": 53.65,
+        "postDispatchSocPct": 60,
+        "ownerMonthlyPayoutUsd": 29.95
+      }
+    },
+    {
+      "id": "BS_LOW_BESS_SOC_ABORT",
+      "request": {
+        "connectedEvCount": 18000,
+        "chargerPowerKw": 11,
+        "avgBatteryKwh": 75,
+        "fleetInitialSocPct": 78,
+        "commuterSocFloorPct": 60,
+        "v2gParticipationPct": 72,
+        "dispatchDurationHours": 3,
+        "peakTariffUsdPerMwh": 215,
+        "offPeakChargeUsdPerMwh": 48,
+        "gridFormingBessMw": 280,
+        "gridFormingBessSocPct": 18,
+        "criticalLoadMw": 180,
+        "fullMicrogridLoadMw": 620,
+        "blackStartFaultInjected": false
+      },
+      "expected": {
+        "restorationStatus": "BLACKSTART_ABORTED",
+        "totalRestorationTimeSec": 30,
+        "restoredLoadPct": 0,
+        "peakTransformerInrushPu": 1.75,
+        "maxSyncPhaseErrorDeg": 18,
+        "syncCheckPassed": false,
+        "ieee1547BlackStartCompliant": false,
+        "dispatchableV2gPowerMw": 53.65,
+        "postDispatchSocPct": 60,
+        "ownerMonthlyPayoutUsd": 29.95
+      }
+    },
+    {
+      "id": "BS_MEGA_50K_V2G",
+      "request": {
+        "connectedEvCount": 50000,
+        "chargerPowerKw": 15,
+        "avgBatteryKwh": 75,
+        "fleetInitialSocPct": 84,
+        "commuterSocFloorPct": 65,
+        "v2gParticipationPct": 80,
+        "dispatchDurationHours": 3,
+        "peakTariffUsdPerMwh": 285,
+        "offPeakChargeUsdPerMwh": 48,
+        "gridFormingBessMw": 320,
+        "gridFormingBessSocPct": 80,
+        "criticalLoadMw": 200,
+        "fullMicrogridLoadMw": 780,
+        "blackStartFaultInjected": false
+      },
+      "expected": {
+        "restorationStatus": "RESTORED_NOMINAL",
+        "totalRestorationTimeSec": 180,
+        "restoredLoadPct": 100,
+        "peakTransformerInrushPu": 1.31,
+        "maxSyncPhaseErrorDeg": 2.1,
+        "syncCheckPassed": true,
+        "ieee1547BlackStartCompliant": true,
+        "dispatchableV2gPowerMw": 174.8,
+        "postDispatchSocPct": 65,
+        "ownerMonthlyPayoutUsd": 47.36
+      }
+    }
+  ],
+  "nodalLmpCases": [
+    {
+      "id": "LMP_DEFAULT_CONGESTED",
+      "request": {
+        "solarInjectionMw": 310,
+        "offshoreWindMw": 240,
+        "gasPeakerMarginalCostUsd": 92,
+        "aiDataCenterLoadMw": 310,
+        "metroBaseLoadMw": 520,
+        "solarFeederLimitMw": 190,
+        "aiFeederLimitMw": 420,
+        "bessDispatchMw": 140,
+        "bessSitingBus": "BUS4_BESS_DEFAULT"
+      },
+      "expected": {
+        "systemEnergyPriceUsd": 99.73,
+        "solarBusLmpUsd": -24,
+        "aiCampusLmpUsd": 161.59,
+        "maxNodalSpreadUsd": 185.59,
+        "totalCurtailmentMw": 120,
+        "curtailmentRecoveredMw": 0,
+        "negativePriceDetected": true,
+        "bindingConstraintCount": 2,
+        "hourlyCongestionRentUsd": 46998,
+        "annualizedCurtailmentSavingsUsd": 16754640
+      }
+    },
+    {
+      "id": "LMP_RELOCATED_BUS2_SOLAR",
+      "request": {
+        "solarInjectionMw": 310,
+        "offshoreWindMw": 240,
+        "gasPeakerMarginalCostUsd": 92,
+        "aiDataCenterLoadMw": 310,
+        "metroBaseLoadMw": 520,
+        "solarFeederLimitMw": 190,
+        "aiFeederLimitMw": 420,
+        "bessDispatchMw": 140,
+        "bessSitingBus": "BUS2_SOLAR_CONGESTED"
+      },
+      "expected": {
+        "systemEnergyPriceUsd": 101.06,
+        "solarBusLmpUsd": 98.15,
+        "aiCampusLmpUsd": 174.53,
+        "maxNodalSpreadUsd": 76.38,
+        "totalCurtailmentMw": 0,
+        "curtailmentRecoveredMw": 120,
+        "negativePriceDetected": false,
+        "bindingConstraintCount": 1,
+        "hourlyCongestionRentUsd": 28946.4,
+        "annualizedCurtailmentSavingsUsd": 16754640
+      }
+    },
+    {
+      "id": "LMP_SITED_BUS5_AI",
+      "request": {
+        "solarInjectionMw": 310,
+        "offshoreWindMw": 240,
+        "gasPeakerMarginalCostUsd": 92,
+        "aiDataCenterLoadMw": 320,
+        "metroBaseLoadMw": 520,
+        "solarFeederLimitMw": 190,
+        "aiFeederLimitMw": 420,
+        "bessDispatchMw": 140,
+        "bessSitingBus": "BUS5_AI_CAMPUS"
+      },
+      "expected": {
+        "systemEnergyPriceUsd": 100.43,
+        "solarBusLmpUsd": -24,
+        "aiCampusLmpUsd": 104.27,
+        "maxNodalSpreadUsd": 128.27,
+        "totalCurtailmentMw": 120,
+        "curtailmentRecoveredMw": 0,
+        "negativePriceDetected": true,
+        "bindingConstraintCount": 1,
+        "hourlyCongestionRentUsd": 23031.8,
+        "annualizedCurtailmentSavingsUsd": 16872240
+      }
+    }
+  ]
+}

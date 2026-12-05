@@ -385,3 +385,70 @@ public sealed record NodalLmpResult(
     NodalLmpComparisonSummary RelocatedSolarSiting,
     string OptimizationVerdict
 );
+
+public enum BessThermalStatus
+{
+    NOMINAL,
+    DERATING,
+    THERMAL_TRIP
+}
+
+public sealed record BessThermalRequest(
+    double DispatchPowerMw = 240.0,
+    double BessCapacityMwh = 600.0,
+    double SocPct = 72.0,
+    double AmbientTempC = 28.0,
+    double ChillerCoolingKw = 12000.0,
+    double EventDurationSec = 120.0
+);
+
+public sealed record BessThermalResult(
+    double SocPct,
+    double CRate,
+    double PowerLossMw,
+    double HeatGenerationKw,
+    double EffectiveCoolingKw,
+    double PeakCellTempC,
+    double CoolantDeltaTC,
+    double DerateFactor,
+    double ArrheniusWearMultiplier,
+    BessThermalStatus Status
+);
+
+public sealed record MeritOrderDispatchRequest(
+    double DemandMw = 800.0,
+    double SolarAvailMw = 240.0,
+    double WindAvailMw = 260.0,
+    double BessAvailMw = 250.0,
+    double TieLineAvailMw = 180.0,
+    double GasPeakerAvailMw = 300.0,
+    double GasMarginalCostUsd = 118.0,
+    double BessLcosUsd = 64.0,
+    double DailyArbitrageProfitUsd = 28500.0,
+    double BessCapexMillionUsd = 180.0
+);
+
+public sealed record MeritOrderUnitDispatch(
+    string UnitId,
+    string Label,
+    double AvailableMw,
+    double DispatchedMw,
+    double MarginalCostUsdPerMwh,
+    double HourlyCostUsd,
+    double CarbonTonnes,
+    double UtilizationPct
+);
+
+public sealed record MeritOrderDispatchResult(
+    double DemandMw,
+    double ServedDemandMw,
+    double UnservedDemandMw,
+    double ClearingPriceUsdPerMwh,
+    double BlendedLcoeUsdPerMwh,
+    double RenewableSharePct,
+    double TotalHourlyCostUsd,
+    double HourlyCarbonTonnes,
+    double AnnualizedArbitragePnlUsd,
+    double SimplePaybackYears,
+    IReadOnlyList<MeritOrderUnitDispatch> Stack
+);

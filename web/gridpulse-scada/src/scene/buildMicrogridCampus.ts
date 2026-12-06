@@ -21,7 +21,7 @@ import {
   type RenderTier,
 } from '../graphics';
 
-export type CameraMode = 'HERO' | 'SWITCHYARD' | 'BESS' | 'AI_CAMPUS' | 'TOP';
+export type CameraMode = 'HERO' | 'DISPATCH' | 'SWITCHYARD' | 'BESS' | 'AI_CAMPUS' | 'TOP';
 export type BusTargetId = 'L1_TIELINE' | 'BUS1_SUB' | 'BUS2_SOLAR' | 'BUS3_WIND' | 'BUS4_BESS' | 'BUS5_AI_CAMPUS';
 
 export const CAMERA_PRESETS: Record<
@@ -29,6 +29,7 @@ export const CAMERA_PRESETS: Record<
   { readonly pos: readonly [number, number, number]; readonly target: readonly [number, number, number] }
 > = {
   HERO: { pos: [14.8, 18.8, 32.4], target: [1.8, 1.8, -0.8] },
+  DISPATCH: { pos: [13.8, 9.2, 23.6], target: [13.1, 7.6, 15.8] },
   SWITCHYARD: { pos: [7.8, 6.4, 5.4], target: [0.0, 2.3, -6.2] },
   BESS: { pos: [-16.2, 7.6, 16.2], target: [-11.0, 1.4, 10.6] },
   AI_CAMPUS: { pos: [14.2, 7.6, 17.8], target: [4.8, 1.8, 8.8] },

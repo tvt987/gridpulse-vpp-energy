@@ -135,3 +135,9 @@ export {
   type ProjectedCalloutPin,
   type CalloutFilterState,
 } from './spatialToolsOverlay';
+
+export {
+  buildLivingMicrogridActors,
+  updateLivingMicrogridActors,
+  type LivingMicrogridActorsHandle,
+} from './livingMicrogridActors';

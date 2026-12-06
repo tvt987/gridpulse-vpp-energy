@@ -25,6 +25,9 @@ const MicrogridScene3D = lazy(() =>
 const WorkbenchDeep = lazy(() =>
   import('./components/WorkbenchDeep').then((m) => ({ default: m.WorkbenchDeep })),
 );
+const ProjectDocsDrawer = lazy(() =>
+  import('./components/ProjectDocsDrawer').then((m) => ({ default: m.ProjectDocsDrawer })),
+);
 
 const INITIAL_NODAL_LMP_REQ: NodalLmpRequest = {
   solarInjectionMw: 310.0,
@@ -401,6 +404,9 @@ export const App: React.FC = () => {
         </div>
 
         <div className="masthead-actions">
+          <Suspense fallback={null}>
+            <ProjectDocsDrawer locale={locale} />
+          </Suspense>
           <div className="lang-toggle" role="group" aria-label="Language toggle">
             <button
               type="button"

@@ -118,6 +118,9 @@ export interface ScadaTranslations {
   shortcutLang: string;
   shortcutLegend: string;
   shortcutClose: string;
+  livingDispatchTitle: string;
+  livingAutoOn: string;
+  livingAutoOff: string;
 }
 
 export const TRANSLATIONS: Record<Locale, ScadaTranslations> = {
@@ -239,6 +242,9 @@ export const TRANSLATIONS: Record<Locale, ScadaTranslations> = {
     shortcutLang: 'Toggle EN / VI',
     shortcutLegend: 'Shortcut Legend',
     shortcutClose: 'ESC',
+    livingDispatchTitle: 'VPP LIVING DISPATCH',
+    livingAutoOn: 'Auto: ON',
+    livingAutoOff: 'Auto: OFF',
   },
   VI: {
     brandTitle: 'GRIDPULSE VPP // LƯỚI VI MÔ 5-BUS OPF & 50HZ',
@@ -358,5 +364,8 @@ export const TRANSLATIONS: Record<Locale, ScadaTranslations> = {
     shortcutLang: 'Đổi EN / VI',
     shortcutLegend: 'Bảng Phím Tắt',
     shortcutClose: 'ESC',
+    livingDispatchTitle: 'ĐIỀU ĐỘ LƯỚI SỐNG',
+    livingAutoOn: 'Tự Động: BẬT',
+    livingAutoOff: 'Tự Động: TẮT',
   },
 };

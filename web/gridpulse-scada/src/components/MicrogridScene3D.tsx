@@ -5,8 +5,10 @@ import {
   SectionPlaneController,
   SkyDiurnalPMREM,
   StudioStageRuntime,
+  buildLivingMicrogridActors,
   dampValue,
   dampVector3,
+  updateLivingMicrogridActors,
   updatePlasmaSparkArcUniforms,
   updateSkyUniforms,
   updateTerrainSplatFogUniforms,
@@ -22,6 +24,17 @@ import {
   type CameraMode,
   type MicrogridSceneHandles,
 } from '../scene/buildMicrogridCampus';
+import {
+  MICROGRID_ACTIVITY_PHASES,
+  createInitialMicrogridActivityState,
+  evaluateMicrogridChoreography,
+  getMicrogridPhaseSpec,
+  selectMicrogridActivityPhase,
+  stepMicrogridActivityState,
+  toggleMicrogridAutoCycle,
+  type MicrogridActivityPhaseId,
+  type MicrogridActivityState,
+} from '../engines/microgridActivityDirector';
 import type {
   BessThermalResult,
   DisturbanceType,
@@ -90,10 +103,34 @@ export const MicrogridScene3D: React.FC<MicrogridScene3DProps> = ({
   const calloutStemRef = useRef<SVGLineElement | null>(null);
   const calloutDotRef = useRef<SVGCircleElement | null>(null);
   const [webglFailed, setWebglFailed] = useState(false);
+  const [activityUi, setActivityUi] = useState<{
+    readonly phaseId: MicrogridActivityPhaseId;
+    readonly autoCycle: boolean;
+  }>({
+    phaseId: 'SOLAR_SURPLUS',
+    autoCycle: true,
+  });
 
   const runtimeRef = useRef<StudioStageRuntime | null>(null);
   const syncStateFnRef = useRef<(() => void) | null>(null);
   const zoomAdjustRef = useRef<((delta: number) => void) | null>(null);
+  const activityStateRef = useRef<MicrogridActivityState>(
+    createInitialMicrogridActivityState('SOLAR_SURPLUS', true),
+  );
+
+  const handleSelectActivityPhase = (phaseId: MicrogridActivityPhaseId) => {
+    const next = selectMicrogridActivityPhase(activityStateRef.current, phaseId);
+    activityStateRef.current = next;
+    setActivityUi({ phaseId: next.activePhaseId, autoCycle: next.autoCycleEnabled });
+    runtimeRef.current?.requestImmediateFrame();
+  };
+
+  const handleToggleAutoCycle = () => {
+    const next = toggleMicrogridAutoCycle(activityStateRef.current);
+    activityStateRef.current = next;
+    setActivityUi({ phaseId: next.activePhaseId, autoCycle: next.autoCycleEnabled });
+    runtimeRef.current?.requestImmediateFrame();
+  };
 
   const stateRef = useRef({
     simulation,
@@ -218,6 +255,9 @@ export const MicrogridScene3D: React.FC<MicrogridScene3DProps> = ({
 
     const handles: MicrogridSceneHandles = buildMicrogridCampus(runtime.registry, runtime.renderTier);
     scene.add(handles.root);
+
+    const livingActors = buildLivingMicrogridActors(runtime.registry, runtime.renderTier);
+    scene.add(livingActors.root);
 
     const sectionController = new SectionPlaneController(24.0);
     sectionController.registerCutawayMaterial(handles.cutawayShellMat);
@@ -526,12 +566,31 @@ export const MicrogridScene3D: React.FC<MicrogridScene3DProps> = ({
         handles.cloudCanopyMat.opacity = 0.44;
       }
 
+      const prevAct = activityStateRef.current;
+      const nextAct = stepMicrogridActivityState(prevAct, animDt);
+      activityStateRef.current = nextAct;
+      if (nextAct.activePhaseId !== prevAct.activePhaseId) {
+        const syncedPhase = nextAct.activePhaseId;
+        const syncedAuto = nextAct.autoCycleEnabled;
+        queueMicrotask(() => {
+          setActivityUi({ phaseId: syncedPhase, autoCycle: syncedAuto });
+        });
+      }
+      const choreography = evaluateMicrogridChoreography(nextAct);
+      updateLivingMicrogridActors(
+        livingActors,
+        choreography,
+        s.paused ? 0 : dt,
+        simElapsed,
+        runtime.renderTier,
+      );
+
       const freqRatio = s.islandBlackStartActive
         ? 0.62
         : s.simulation.uflsTriggered
           ? 0.28
           : Math.max(0.35, (s.simulation.nadirFrequencyHz - 48.0) / 2.0);
-      const rotorSpeed = s.simulation.overFreqTriggered ? 3.8 : 2.1 * freqRatio;
+      const rotorSpeed = (s.simulation.overFreqTriggered ? 3.8 : 2.1 * freqRatio) * choreography.windTurbineBoost;
       for (let i = 0; i < handles.windRotors.length; i++) {
         handles.windRotors[i].rotation.x += animDt * (rotorSpeed + (i % 2) * 0.16);
       }
@@ -747,11 +806,14 @@ export const MicrogridScene3D: React.FC<MicrogridScene3DProps> = ({
 
   const camButtons: ReadonlyArray<{ readonly id: CameraMode; readonly label: string }> = [
     { id: 'HERO', label: locale === 'VI' ? 'Toàn Cảnh' : 'Campus' },
+    { id: 'DISPATCH', label: locale === 'VI' ? 'Điều Độ' : 'Dispatch' },
     { id: 'SWITCHYARD', label: '345kV' },
     { id: 'BESS', label: 'BESS' },
     { id: 'AI_CAMPUS', label: 'AI DC' },
     { id: 'TOP', label: locale === 'VI' ? 'Trên Cao' : 'Top' },
   ];
+
+  const activePhaseSpec = getMicrogridPhaseSpec(activityUi.phaseId);
 
   const skyPeriodLabel =
     diurnalHour < 8.5
@@ -867,30 +929,95 @@ export const MicrogridScene3D: React.FC<MicrogridScene3DProps> = ({
           <div ref={calloutSubRef} className="callout-sub" />
         </div>
 
-        {/* Bottom Slim Legend Strip (Zero per Rule 11) */}
+        {/* Bottom Compact VPP Grid Living Dispatch Bar + Slim Legend Strip (Zero blur per Rule 11) */}
         <div className="stage-hud-bottom">
-          <div className="legend-strip">
-            <span className="legend-item">
-              <span className="swatch" style={{ background: '#f59e0b' }} />
-              {t.legendSolarSub}
-            </span>
-            <span className="legend-item">
-              <span className="swatch" style={{ background: '#06b6d4' }} />
-              {t.legendBess}
-            </span>
-            <span className="legend-item">
-              <span className="swatch" style={{ background: '#10b981' }} />
-              {t.legendNominal}
-            </span>
-            <span className="legend-item">
-              <span className="swatch" style={{ background: '#ef4444' }} />
-              {t.legendOverload}
-            </span>
+          <div
+            className="living-dispatch-bar"
+            role="region"
+            aria-label={t.livingDispatchTitle}
+            data-testid="vpp-living-dispatch-bar"
+          >
+            <div className="living-dispatch-head">
+              <span className="living-dispatch-label">
+                <svg
+                  className="living-dispatch-icon"
+                  viewBox="0 0 16 16"
+                  width="12"
+                  height="12"
+                  aria-hidden="true"
+                >
+                  <polyline
+                    points="1,9 4,9 6,3 9,13 11,7 15,7"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="1.8"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  />
+                </svg>
+                {t.livingDispatchTitle}
+              </span>
+              <span className="living-dispatch-caption">
+                {locale === 'VI' ? activePhaseSpec.captionVi : activePhaseSpec.captionEn}
+              </span>
+            </div>
+            <div className="living-dispatch-controls">
+              {MICROGRID_ACTIVITY_PHASES.map((phase) => {
+                const isSelected = activityUi.phaseId === phase.id;
+                return (
+                  <button
+                    key={phase.id}
+                    type="button"
+                    aria-pressed={isSelected}
+                    data-testid={`living-phase-${phase.id}`}
+                    className={`stage-pill-btn living-phase-btn ${isSelected ? phase.badgeClass : ''}`}
+                    onClick={() => handleSelectActivityPhase(phase.id)}
+                  >
+                    <span
+                      className="living-phase-dot"
+                      style={{ background: phase.accentHex }}
+                    />
+                    <span>{locale === 'VI' ? phase.labelVi : phase.labelEn}</span>
+                  </button>
+                );
+              })}
+              <button
+                type="button"
+                aria-pressed={activityUi.autoCycle}
+                data-testid="living-auto-cycle-btn"
+                className={`stage-pill-btn living-auto-btn ${activityUi.autoCycle ? 'active-emerald' : ''}`}
+                onClick={handleToggleAutoCycle}
+              >
+                <span className={`live-dot ${activityUi.autoCycle ? '' : 'paused'}`} />
+                <span>{activityUi.autoCycle ? t.livingAutoOn : t.livingAutoOff}</span>
+              </button>
+            </div>
           </div>
-          <div className="stage-hint-pill">
-            {locale === 'VI'
-              ? 'Click 3D: L1 / BESS / PV / AI · Ctrl+Cuon: Zoom'
-              : 'Click 3D: L1 / BESS / PV / AI · Ctrl+Scroll: Zoom'}
+
+          <div className="stage-hud-bottom-meta">
+            <div className="legend-strip">
+              <span className="legend-item">
+                <span className="swatch" style={{ background: '#f59e0b' }} />
+                {t.legendSolarSub}
+              </span>
+              <span className="legend-item">
+                <span className="swatch" style={{ background: '#06b6d4' }} />
+                {t.legendBess}
+              </span>
+              <span className="legend-item">
+                <span className="swatch" style={{ background: '#10b981' }} />
+                {t.legendNominal}
+              </span>
+              <span className="legend-item">
+                <span className="swatch" style={{ background: '#ef4444' }} />
+                {t.legendOverload}
+              </span>
+            </div>
+            <div className="stage-hint-pill">
+              {locale === 'VI'
+                ? 'Click 3D: L1 / BESS / PV / AI · Ctrl+Cuon: Zoom'
+                : 'Click 3D: L1 / BESS / PV / AI · Ctrl+Scroll: Zoom'}
+            </div>
           </div>
         </div>
       </div>

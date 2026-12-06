@@ -256,8 +256,11 @@ export function buildMicrogridCampus(
   const skyDome = new THREE.Mesh(skyGeo, skyMat);
   root.add(skyDome);
 
-  // 112x112 terrain = exactly 25,088 triangles (Section 0.2 cap!)
-  const terrainGeo = registry.track(new THREE.PlaneGeometry(TERRAIN_EXTENT, TERRAIN_EXTENT, 112, 112));
+  // 112x112 terrain on high-gpu (25,088 tris), 64x64 on balanced-swiftshader (8,192 tris, identical 512px normal map)
+  const terrainSegs = tier === 'high-gpu' ? 112 : 64;
+  const terrainGeo = registry.track(
+    new THREE.PlaneGeometry(TERRAIN_EXTENT, TERRAIN_EXTENT, terrainSegs, terrainSegs),
+  );
   terrainGeo.rotateX(-Math.PI / 2);
   const posAttr = terrainGeo.getAttribute('position');
   for (let i = 0; i < posAttr.count; i++) {
@@ -276,7 +279,8 @@ export function buildMicrogridCampus(
   root.add(terrainMesh);
 
   // Eastern Coastal Estuary Water (Analytic Gerstner WaterFresnelGLSL)
-  const waterGeo = registry.track(new THREE.PlaneGeometry(82, TERRAIN_EXTENT, 24, 24));
+  const waterSegs = tier === 'high-gpu' ? 24 : 12;
+  const waterGeo = registry.track(new THREE.PlaneGeometry(82, TERRAIN_EXTENT, waterSegs, waterSegs));
   waterGeo.rotateX(-Math.PI / 2);
   const waterMat = registry.track(
     createWaterFresnelMaterial({
@@ -619,8 +623,62 @@ export function buildMicrogridCampus(
   windMasts.castShadow = true;
   windNacelles.castShadow = true;
 
+  // Waterline bathymetric AO contact shadows + concentric foam rings around offshore monopiles
+  const ringSegs = tier === 'high-gpu' ? 22 : 16;
+  const waterAoGeo = registry.track(new THREE.RingGeometry(0.48, 1.18, ringSegs));
+  waterAoGeo.rotateX(-Math.PI / 2);
+  const waterAoMat = registry.track(
+    new THREE.MeshBasicMaterial({
+      color: 0x061524,
+      transparent: true,
+      opacity: 0.44,
+      depthWrite: false,
+    }),
+  );
+  const foamInnerGeo = registry.track(new THREE.RingGeometry(0.54, 0.9, ringSegs));
+  foamInnerGeo.rotateX(-Math.PI / 2);
+  const foamOuterGeo = registry.track(new THREE.RingGeometry(1.06, 1.36, ringSegs));
+  foamOuterGeo.rotateX(-Math.PI / 2);
+  const foamInnerMat = registry.track(
+    new THREE.MeshBasicMaterial({
+      color: 0xdbeafe,
+      transparent: true,
+      opacity: 0.48,
+      depthWrite: false,
+    }),
+  );
+  const foamOuterMat = registry.track(
+    new THREE.MeshBasicMaterial({
+      color: 0xbae6fd,
+      transparent: true,
+      opacity: 0.22,
+      depthWrite: false,
+    }),
+  );
+  const windWaterAo = new THREE.InstancedMesh(waterAoGeo, waterAoMat, windCoords.length);
+  const windFoamInner = new THREE.InstancedMesh(foamInnerGeo, foamInnerMat, windCoords.length);
+  const windFoamOuter = new THREE.InstancedMesh(foamOuterGeo, foamOuterMat, windCoords.length);
+
   for (let wIdx = 0; wIdx < windCoords.length; wIdx++) {
     const [wx, wz] = windCoords[wIdx];
+    dummy.position.set(wx, WATER_LEVEL_Y + 0.024, wz);
+    dummy.rotation.set(0, wIdx * 0.7, 0);
+    dummy.scale.set(1.04, 1, 0.96);
+    dummy.updateMatrix();
+    windWaterAo.setMatrixAt(wIdx, dummy.matrix);
+
+    dummy.position.set(wx, WATER_LEVEL_Y + 0.042, wz);
+    dummy.rotation.set(0, wIdx * 1.3, 0);
+    dummy.scale.set(1.0 + (wIdx % 2) * 0.08, 1, 0.94 + ((wIdx + 1) % 2) * 0.08);
+    dummy.updateMatrix();
+    windFoamInner.setMatrixAt(wIdx, dummy.matrix);
+
+    dummy.position.set(wx, WATER_LEVEL_Y + 0.036, wz);
+    dummy.rotation.set(0, wIdx * 0.9 + 0.4, 0);
+    dummy.scale.set(1.08, 1, 0.96);
+    dummy.updateMatrix();
+    windFoamOuter.setMatrixAt(wIdx, dummy.matrix);
+
     dummy.position.set(wx, WATER_LEVEL_Y + 0.85, wz);
     dummy.rotation.set(0, 0, 0);
     dummy.scale.set(1, 1, 1);
@@ -660,11 +718,14 @@ export function buildMicrogridCampus(
     root.add(rotorGroup);
     windRotors.push(rotorGroup);
   }
+  windWaterAo.instanceMatrix.needsUpdate = true;
+  windFoamInner.instanceMatrix.needsUpdate = true;
+  windFoamOuter.instanceMatrix.needsUpdate = true;
   windMonos.instanceMatrix.needsUpdate = true;
   windCollars.instanceMatrix.needsUpdate = true;
   windMasts.instanceMatrix.needsUpdate = true;
   windNacelles.instanceMatrix.needsUpdate = true;
-  root.add(windMonos, windCollars, windMasts, windNacelles);
+  root.add(windWaterAo, windFoamInner, windFoamOuter, windMonos, windCollars, windMasts, windNacelles);
 
   // -------------------------------------------------------------------------
   // 6. BUS4_BESS (South-West: Megapack BESS Farm + Hero Cutaway Thermal Rack)
@@ -989,48 +1050,81 @@ export function buildMicrogridCampus(
     treeCoords.push([tx, ty, tz]);
   }
 
-  const trunkGeo = registry.track(new THREE.CylinderGeometry(0.11, 0.19, 1.2, 6));
+  const trunkGeo = registry.track(new THREE.CylinderGeometry(0.1, 0.2, 1.35, 6));
   const trunkMat = registry.track(
-    new THREE.MeshStandardMaterial({ color: 0x3f362d, roughness: 0.94, metalness: 0.02 }),
+    new THREE.MeshStandardMaterial({ color: 0x46392e, roughness: 0.94, metalness: 0.02 }),
   );
-  // Rule 8: Smoothly subdivided organic coastal cypress/eucalyptus clumps (ZERO flat triangles!)
-  const crownGeo = registry.track(new THREE.SphereGeometry(0.84, 10, 8));
+  // Rule 8: Jittered 4-tier sculpted organic hillside conifer boughs w/ subtle per-tier tonal variation
+  const crownGeo = registry.track(
+    new THREE.CylinderGeometry(0.16, 0.96, 1.15, tier === 'high-gpu' ? 9 : 7, tier === 'high-gpu' ? 2 : 1),
+  );
+  const cPos = crownGeo.getAttribute('position');
+  for (let v = 0; v < cPos.count; v++) {
+    const vx = cPos.getX(v);
+    const vy = cPos.getY(v);
+    const vz = cPos.getZ(v);
+    const r = Math.hypot(vx, vz);
+    if (r > 0.18) {
+      const a = Math.atan2(vz, vx);
+      const scallop = 0.88 + 0.18 * Math.sin(a * 5.0 + vy * 3.1) + 0.08 * Math.cos(a * 3.0);
+      cPos.setX(v, vx * scallop);
+      cPos.setZ(v, vz * scallop);
+      if (vy < -0.25) cPos.setY(v, vy - 0.1 * Math.abs(Math.sin(a * 4.5)));
+    }
+  }
+  cPos.needsUpdate = true;
+  crownGeo.computeVertexNormals();
   const crownMat = registry.track(
-    new THREE.MeshStandardMaterial({ color: 0x2c423a, roughness: 0.92, metalness: 0.02 }),
+    new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.9, metalness: 0.02 }),
   );
 
   const trunks = new THREE.InstancedMesh(trunkGeo, trunkMat, treeCoords.length);
   const crowns = new THREE.InstancedMesh(crownGeo, crownMat, treeCoords.length * 4);
+  const tierPalette = [
+    new THREE.Color('#213b31'),
+    new THREE.Color('#2b4c3e'),
+    new THREE.Color('#355c4a'),
+    new THREE.Color('#416b55'),
+  ];
+  const treeTone = new THREE.Color();
   let cCrownIdx = 0;
   for (let i = 0; i < treeCoords.length; i++) {
     const [tx, ty, tz] = treeCoords[i];
-    const scale = 0.72 + ((i * 37) % 10) * 0.055;
-    dummy.position.set(tx, ty + 0.48 * scale, tz);
-    dummy.rotation.set(0, i * 1.1, 0);
+    const scale = 0.78 + ((i * 37) % 11) * 0.062;
+    const tiltX = (((i * 29) % 7) - 3) * 0.018;
+    const tiltZ = (((i * 43) % 7) - 3) * 0.018;
+    dummy.position.set(tx, ty + 0.52 * scale, tz);
+    dummy.rotation.set(tiltX, i * 1.1, tiltZ);
     dummy.scale.set(scale, scale, scale);
     dummy.updateMatrix();
     trunks.setMatrixAt(i, dummy.matrix);
 
-    // 4 asymmetrically jittered organic multi-clump canopy lobes per tree
+    // 4 asymmetrically jittered draped conifer bough tiers (broad dark skirt -> sunlit crown spire)
     const ang = i * 1.618;
     const ca = Math.cos(ang);
     const sa = Math.sin(ang);
-    const clumps: ReadonlyArray<readonly [number, number, number, number, number]> = [
-      [0.0, 1.32, 0.0, 1.18, 0.78],
-      [0.52 * ca, 1.56, 0.52 * sa, 0.88, 0.72],
-      [-0.46 * sa, 1.68, 0.46 * ca, 0.82, 0.7],
-      [0.12 * ca, 2.02, -0.14 * sa, 0.66, 0.68],
+    const tiers: ReadonlyArray<readonly [number, number, number, number, number]> = [
+      [0.08 * ca, 1.28, 0.08 * sa, 1.32, 0.92],
+      [-0.1 * sa, 1.96, 0.1 * ca, 1.06, 0.88],
+      [0.09 * ca, 2.58, -0.09 * sa, 0.8, 0.84],
+      [-0.04 * sa, 3.16, 0.04 * ca, 0.5, 0.86],
     ];
-    for (const [ox, oy, oz, rxz, ry] of clumps) {
+    const shadeJitter = 0.9 + ((i * 19) % 5) * 0.05;
+    for (let t = 0; t < tiers.length; t++) {
+      const [ox, oy, oz, rxz, ry] = tiers[t];
       dummy.position.set(tx + ox * scale, ty + oy * scale, tz + oz * scale);
-      dummy.rotation.set(0.12 * i, 0.7 * i, 0.1 * i);
-      dummy.scale.set(scale * rxz, scale * ry, scale * rxz * 0.94);
+      dummy.rotation.set(tiltX + (t % 2 === 0 ? 0.05 : -0.04), ang + t * 0.95, tiltZ + (t % 2 === 0 ? -0.04 : 0.05));
+      dummy.scale.set(scale * rxz, scale * ry, scale * rxz * (0.9 + ((i + t) % 3) * 0.07));
       dummy.updateMatrix();
-      crowns.setMatrixAt(cCrownIdx++, dummy.matrix);
+      crowns.setMatrixAt(cCrownIdx, dummy.matrix);
+      treeTone.copy(tierPalette[t]).multiplyScalar(shadeJitter);
+      crowns.setColorAt(cCrownIdx, treeTone);
+      cCrownIdx++;
     }
   }
   trunks.instanceMatrix.needsUpdate = true;
   crowns.instanceMatrix.needsUpdate = true;
+  if (crowns.instanceColor) crowns.instanceColor.needsUpdate = true;
   root.add(trunks, crowns);
 
   // -------------------------------------------------------------------------

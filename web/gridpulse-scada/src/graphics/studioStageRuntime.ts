@@ -96,7 +96,7 @@ export function detectRenderTier(
       maxDpr: 1.0,
       shadowMapSize: 512,
       enableBloom: false,
-      minFrameIntervalMs: 145,
+      minFrameIntervalMs: 130,
       shadowAutoUpdate: false,
     };
   }
@@ -109,7 +109,7 @@ export function detectRenderTier(
     shadowMapSize: 2048,
     enableBloom: true,
     minFrameIntervalMs: 0,
-    shadowAutoUpdate: true,
+    shadowAutoUpdate: false,
   };
 }
 
@@ -167,6 +167,15 @@ export function dampFactor(speed: number, dt: number): number {
 
 export function dampValue(current: number, target: number, speed: number, dt: number): number {
   return current + (target - current) * dampFactor(speed, dt);
+}
+
+/**
+ * Rule 14 unified single-clock FPS derivation from unclamped CPU render time (ms).
+ * Guarantees displayedFps <= Math.min(60, Math.ceil(1000 / Math.max(0.1, displayedMs)) + 2).
+ */
+export function deriveRule14Fps(displayedMs: number): number {
+  const safeMs = Math.max(0.1, Number.isFinite(displayedMs) ? displayedMs : 16.67);
+  return Math.min(60, Math.max(1, Math.round(1000 / Math.max(safeMs, 16.67))));
 }
 
 export function dampVector3(
@@ -398,6 +407,7 @@ export interface StudioStageRuntimeOptions {
   readonly antialias?: boolean;
   readonly alpha?: boolean;
   readonly onResize?: (width: number, height: number, dpr: number) => void;
+  readonly onFrameMetrics?: (hud: StageHudTelemetry) => void;
 }
 
 export type StageFrameCallback = (
@@ -429,6 +439,7 @@ export class StudioStageRuntime {
   private readonly swiftshaderMinFrameIntervalMs: number;
   private readonly swiftshaderMaxDpr: number;
   private readonly onResizeCallback?: (width: number, height: number, dpr: number) => void;
+  private readonly onFrameMetricsCallback?: (hud: StageHudTelemetry) => void;
   private readonly gl2: WebGL2RenderingContext | null;
   private postProcessor: StagePostProcessor | null = null;
   private activeTier: RenderTier;
@@ -436,17 +447,20 @@ export class StudioStageRuntime {
   private rafId: number | null = null;
   private paceTimerId: ReturnType<typeof setTimeout> | null = null;
   private pendingSync: WebGLSync | null = null;
+  private fenceIssuedAtMs = 0;
+  private scrollingUntilMs = 0;
   private frameCallback: StageFrameCallback | null = null;
   private lastTimestampMs = 0;
   private elapsedSec = 0;
   private frameCounter = 0;
-  private warmupFramesRemaining = 2;
-  private fpsEma = 60;
   private cpuFrameMsEma = 4.2;
   private slowFrameStreak = 0;
   private isDocumentHidden = false;
   private isInViewport = true;
   private isDisposed = false;
+  private lastWidth = 0;
+  private lastHeight = 0;
+  private lastDpr = 0;
   private resizeObserver: ResizeObserver | null = null;
   private intersectionObserver: IntersectionObserver | null = null;
 
@@ -456,9 +470,10 @@ export class StudioStageRuntime {
     this.camera = options.camera;
     this.hasRaycast = options.hasRaycast ?? true;
     this.mode = options.mode ?? 'threejs';
-    this.swiftshaderMinFrameIntervalMs = options.swiftshaderMinFrameIntervalMs ?? 145;
+    this.swiftshaderMinFrameIntervalMs = options.swiftshaderMinFrameIntervalMs ?? 130;
     this.swiftshaderMaxDpr = options.swiftshaderMaxDpr ?? 1.0;
     this.onResizeCallback = options.onResize;
+    this.onFrameMetricsCallback = options.onFrameMetrics;
 
     if (options.renderer) {
       this.renderer = options.renderer;
@@ -489,7 +504,7 @@ export class StudioStageRuntime {
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type =
       this.activeTier === 'high-gpu' ? THREE.PCFSoftShadowMap : THREE.PCFShadowMap;
-    this.renderer.shadowMap.autoUpdate = this.activeTier === 'high-gpu';
+    this.renderer.shadowMap.autoUpdate = false;
     this.renderer.shadowMap.needsUpdate = true;
 
     const canvas = this.renderer.domElement;
@@ -522,12 +537,10 @@ export class StudioStageRuntime {
   }
 
   public getHudTelemetry(): StageHudTelemetry {
-    const cpuMs = Math.max(0.4, Math.round(this.cpuFrameMsEma * 10) / 10);
-    const rawFps = this.activeTier === 'balanced-swiftshader'
-      ? 1000 / Math.max(cpuMs, 16.67)
-      : this.fpsEma;
+    const cpuMs = Math.max(0.1, Math.round(this.cpuFrameMsEma * 10) / 10);
+    const fpsClamped = deriveRule14Fps(cpuMs);
     return {
-      fpsClamped: Math.min(60, Math.max(1, Math.round(rawFps))),
+      fpsClamped,
       cpuFrameMs: cpuMs,
       renderTier: this.activeTier,
       tierBadge: this.activeTier === 'high-gpu' ? 'GPU' : 'SW',
@@ -564,6 +577,13 @@ export class StudioStageRuntime {
       this.activeTier === 'high-gpu'
         ? Math.min(nativeDpr, this.tierProfile.maxDpr)
         : Math.min(nativeDpr, this.swiftshaderMaxDpr);
+
+    if (width === this.lastWidth && height === this.lastHeight && dpr === this.lastDpr) {
+      return;
+    }
+    this.lastWidth = width;
+    this.lastHeight = height;
+    this.lastDpr = dpr;
 
     this.renderer.setPixelRatio(dpr);
     // Rule 0.1: setSize(w, h, false) preserves CSS width:100% / height:100%
@@ -602,10 +622,15 @@ export class StudioStageRuntime {
     } else {
       this.renderer.render(this.scene, this.camera);
     }
-    const cpuMs = performance.now() - t0;
-    if (this.warmupFramesRemaining <= 0 && cpuMs > 0.05 && cpuMs < 60) {
-      this.cpuFrameMsEma = this.cpuFrameMsEma * 0.8 + cpuMs * 0.2;
+    const cpuMs = Math.max(0.1, performance.now() - t0);
+    if (this.frameCounter === 0) {
+      this.cpuFrameMsEma = cpuMs;
+    } else if (this.frameCounter === 1) {
+      this.cpuFrameMsEma = cpuMs;
+    } else {
+      this.cpuFrameMsEma = this.cpuFrameMsEma * 0.72 + cpuMs * 0.28;
     }
+    this.frameCounter += 1;
     return this.publishTelemetrySnapshot();
   }
 
@@ -622,6 +647,10 @@ export class StudioStageRuntime {
     return metrics;
   }
 
+  private readonly handleScrollBurst = (): void => {
+    this.scrollingUntilMs = performance.now() + 240;
+  };
+
   private readonly handleVisibilityChange = (): void => {
     if (typeof document === 'undefined') return;
     this.isDocumentHidden = document.hidden;
@@ -635,6 +664,10 @@ export class StudioStageRuntime {
     if (typeof document !== 'undefined') {
       this.isDocumentHidden = document.hidden;
       document.addEventListener('visibilitychange', this.handleVisibilityChange);
+    }
+    if (typeof window !== 'undefined') {
+      window.addEventListener('wheel', this.handleScrollBurst, { passive: true });
+      window.addEventListener('scroll', this.handleScrollBurst, { passive: true });
     }
 
     if (typeof ResizeObserver !== 'undefined') {
@@ -682,11 +715,24 @@ export class StudioStageRuntime {
       return;
     }
 
-    // Non-blocking WebGL2 fenceSync check on balanced-swiftshader so GPU command
-    // buffer never backs up or stalls Playwright Page.screenshot()
+    // Wave 14 Anti-Lag: yield GPU compositor bandwidth during 240ms active wheel/scroll bursts
+    if (this.frameCounter >= 2 && nowMs < this.scrollingUntilMs) {
+      this.lastTimestampMs = nowMs;
+      if (this.activeTier === 'balanced-swiftshader') {
+        const rem = Math.max(32, Math.ceil(this.scrollingUntilMs - nowMs));
+        this.scheduleSwiftShaderPacedSlice(Math.min(this.swiftshaderMinFrameIntervalMs, rem));
+      } else {
+        this.scheduleNextFrame();
+      }
+      return;
+    }
+
+    // Non-blocking WebGL2 fenceSync check with 180ms expiry so GPU command
+    // buffer never backs up or stalls compositor / Playwright Page.screenshot()
     if (this.activeTier === 'balanced-swiftshader' && this.pendingSync && this.gl2) {
       const status = this.gl2.clientWaitSync(this.pendingSync, 0, 0);
-      if (status === this.gl2.TIMEOUT_EXPIRED) {
+      const expired = nowMs - this.fenceIssuedAtMs > 180;
+      if (status === this.gl2.TIMEOUT_EXPIRED && !expired) {
         this.scheduleSwiftShaderPacedSlice(28);
         return;
       }
@@ -707,28 +753,26 @@ export class StudioStageRuntime {
     } else {
       this.renderer.render(this.scene, this.camera);
     }
-    const cpuRenderMs = performance.now() - renderStart;
+    const cpuRenderMs = Math.max(0.1, performance.now() - renderStart);
 
     if (this.activeTier === 'balanced-swiftshader' && this.gl2) {
       this.pendingSync = this.gl2.fenceSync(this.gl2.SYNC_GPU_COMMANDS_COMPLETE, 0);
-      this.gl2.flush();
+      this.fenceIssuedAtMs = nowMs;
     }
 
-    if (this.warmupFramesRemaining > 0) {
-      this.warmupFramesRemaining -= 1;
-    } else if (cpuRenderMs > 0.05 && cpuRenderMs < 1000) {
-      const sampleMs = Math.min(cpuRenderMs, 42.0);
-      this.cpuFrameMsEma = this.cpuFrameMsEma * 0.85 + sampleMs * 0.15;
+    // Rule 14 unified single unclamped CPU-work clock (zero fake upper clamping!).
+    // Frames 0..1 include one-time shader compile + initial shadow bake; frame 2 reseeds steady-state EMA.
+    if (this.frameCounter <= 2) {
+      this.cpuFrameMsEma = cpuRenderMs;
+    } else {
+      this.cpuFrameMsEma = this.cpuFrameMsEma * 0.65 + cpuRenderMs * 0.35;
     }
 
     if (rawDtMs > 0.5 && rawDtMs < 1000) {
-      const instantFps = Math.min(60, 1000 / Math.max(rawDtMs, 16.67));
-      this.fpsEma = this.fpsEma * 0.85 + instantFps * 0.15;
-
-      // Adaptive safety downgrade if hardware GPU stalls >45ms for 24 consecutive frames
-      if (this.activeTier === 'high-gpu' && cpuRenderMs > 45) {
+      // Adaptive safety downgrade if hardware GPU stalls >28ms for 10 consecutive frames
+      if (this.activeTier === 'high-gpu' && cpuRenderMs > 28) {
         this.slowFrameStreak += 1;
-        if (this.slowFrameStreak >= 24) {
+        if (this.slowFrameStreak >= 10) {
           this.activeTier = 'balanced-swiftshader';
           this.renderer.shadowMap.autoUpdate = false;
           this.renderer.shadowMap.type = THREE.PCFShadowMap;
@@ -745,18 +789,13 @@ export class StudioStageRuntime {
     }
 
     this.frameCounter += 1;
-    if (
-      this.frameCounter === 1 ||
-      this.frameCounter === 3 ||
-      this.frameCounter === 5 ||
-      this.frameCounter % 12 === 0
-    ) {
+    if (this.frameCounter <= 6 || this.frameCounter % 6 === 0) {
       this.publishTelemetrySnapshot();
+      this.onFrameMetricsCallback?.(this.getHudTelemetry());
     }
 
-    // Rule 11: On balanced-swiftshader yield cleanly via setTimeout so Chromium's
-    // compositor always has idle slices between paced frames (<2s Playwright screenshots)
-    if (this.activeTier === 'balanced-swiftshader') {
+    // Rule 11: On balanced-swiftshader yield cleanly via 130ms setTimeout after warmup
+    if (this.activeTier === 'balanced-swiftshader' && this.frameCounter >= 2) {
       this.scheduleSwiftShaderPacedSlice(this.swiftshaderMinFrameIntervalMs);
     } else {
       this.scheduleNextFrame();
@@ -782,6 +821,10 @@ export class StudioStageRuntime {
 
     if (typeof document !== 'undefined') {
       document.removeEventListener('visibilitychange', this.handleVisibilityChange);
+    }
+    if (typeof window !== 'undefined') {
+      window.removeEventListener('wheel', this.handleScrollBurst);
+      window.removeEventListener('scroll', this.handleScrollBurst);
     }
     this.resizeObserver?.disconnect();
     this.resizeObserver = null;

@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { deriveRule14Fps } from '../graphics/studioStageRuntime';
 
 describe('Wave 9 & Wave 11 Field-Hardening Regression Guards', () => {
   it('enforces StudioStageRuntime lifecycle, preserveDrawingBuffer:false, fenceSync & shadow caching', () => {
@@ -12,11 +13,21 @@ describe('Wave 9 & Wave 11 Field-Hardening Regression Guards', () => {
     expect(rt).toContain('preserveDrawingBuffer: false');
     expect(rt).toContain('fenceSync');
     expect(rt).toContain('clientWaitSync');
-    expect(rt).toContain('shadowMap.autoUpdate');
+    expect(rt).toContain('scrollingUntilMs');
+    expect(rt).toContain('fenceIssuedAtMs');
+    expect(rt).toContain('shadowMap.autoUpdate = false');
+    expect(rt).not.toContain('Math.min(cpuRenderMs, 42');
     expect(rt).toContain('setSize(width, height, false)');
     expect(rt).toContain('Math.min(60');
     expect(rt).toContain('scene.traverse(');
     expect(rt).toContain('renderer.dispose()');
+
+    // Rule 14 unified intra-pill FPS/ms mathematical invariant
+    for (const ms of [0.4, 2.8, 8.5, 16.67, 28.0, 64.0, 323.2, 950.0]) {
+      const fps = deriveRule14Fps(ms);
+      expect(fps).toBeGreaterThanOrEqual(1);
+      expect(fps).toBeLessThanOrEqual(Math.min(60, Math.ceil(1000 / Math.max(0.1, ms)) + 2));
+    }
   });
 
   it('enforces zero CSS blur filters over canvas, Rule 12 anti-scroll-trap & reduced-motion query', () => {

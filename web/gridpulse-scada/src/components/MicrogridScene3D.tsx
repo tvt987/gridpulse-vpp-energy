@@ -170,10 +170,17 @@ export const MicrogridScene3D: React.FC<MicrogridScene3DProps> = ({
         camera,
         hasRaycast: true,
         enablePostBloomOnHighGpu: false,
-        swiftshaderMinFrameIntervalMs: 145,
+        swiftshaderMinFrameIntervalMs: 130,
         swiftshaderMaxDpr: 1.0,
         antialias: true,
         alpha: false,
+        onFrameMetrics: (hud) => {
+          if (fpsTextRef.current) {
+            fpsTextRef.current.textContent = stateRef.current.paused
+              ? `PAUSED · ${hud.cpuFrameMs.toFixed(1)}ms | ${hud.tierBadge}`
+              : `${hud.fpsClamped} FPS · ${hud.cpuFrameMs.toFixed(1)}ms | ${hud.tierBadge}`;
+          }
+        },
       });
     } catch {
       setWebglFailed(true);
@@ -442,7 +449,6 @@ export const MicrogridScene3D: React.FC<MicrogridScene3DProps> = ({
     let lastResetTick = stateRef.current.cameraResetTick;
     let lastCameraMode = stateRef.current.cameraMode;
     let simElapsed = 0;
-    let lastHudWriteMs = 0;
 
     const snapCamera = (mode: CameraMode) => {
       const preset = CAMERA_PRESETS[mode];
@@ -719,17 +725,6 @@ export const MicrogridScene3D: React.FC<MicrogridScene3DProps> = ({
             dot.setAttribute('cx', pin.anchorX.toFixed(1));
             dot.setAttribute('cy', pin.anchorY.toFixed(1));
           }
-        }
-      }
-
-      const now = performance.now();
-      if (now - lastHudWriteMs >= 450 || lastHudWriteMs === 0) {
-        lastHudWriteMs = now;
-        const hud = runtime.getHudTelemetry();
-        if (fpsTextRef.current) {
-          fpsTextRef.current.textContent = s.paused
-            ? `PAUSED · ${hud.cpuFrameMs.toFixed(1)}ms | ${hud.tierBadge}`
-            : `${hud.fpsClamped} FPS · ${hud.cpuFrameMs.toFixed(1)}ms | ${hud.tierBadge}`;
         }
       }
     });

@@ -731,9 +731,16 @@ export class StudioStageRuntime {
     // buffer never backs up or stalls compositor / Playwright Page.screenshot()
     if (this.activeTier === 'balanced-swiftshader' && this.pendingSync && this.gl2) {
       const status = this.gl2.clientWaitSync(this.pendingSync, 0, 0);
-      const expired = nowMs - this.fenceIssuedAtMs > 180;
-      if (status === this.gl2.TIMEOUT_EXPIRED && !expired) {
-        this.scheduleSwiftShaderPacedSlice(28);
+      if (status === this.gl2.TIMEOUT_EXPIRED) {
+        const expired = nowMs - this.fenceIssuedAtMs > 180;
+        if (!expired) {
+          this.scheduleSwiftShaderPacedSlice(48);
+          return;
+        }
+        // Release expired fence and yield a drain slice so we never stack back-to-back SW frames
+        this.gl2.deleteSync(this.pendingSync);
+        this.pendingSync = null;
+        this.scheduleSwiftShaderPacedSlice(Math.max(260, this.swiftshaderMinFrameIntervalMs * 2));
         return;
       }
       this.gl2.deleteSync(this.pendingSync);
@@ -758,6 +765,7 @@ export class StudioStageRuntime {
     if (this.activeTier === 'balanced-swiftshader' && this.gl2) {
       this.pendingSync = this.gl2.fenceSync(this.gl2.SYNC_GPU_COMMANDS_COMPLETE, 0);
       this.fenceIssuedAtMs = nowMs;
+      this.gl2.flush();
     }
 
     // Rule 14 unified single unclamped CPU-work clock (zero fake upper clamping!).
